@@ -1074,7 +1074,7 @@ mod count_table_tests {
         app.snapper.snap_enabled = false;
         app.snapper.grid_snap_on = false;
         app.snapper.otrack_enabled = false;
-        app.ortho_mode = false;
+        app.drafting_settings.ortho_mode = false;
         app.prefs.polar = false;
         app.tabs[i].scene.selection.borrow_mut().view.vp_size = (800.0, 600.0);
         let doc = &mut app.tabs[i].scene.session.document;
@@ -1171,3 +1171,8 @@ mod count_table_tests {
         assert!(table.columns[1].width >= 6.0 * 2.5 - 1e-9, "{}", table.columns[1].width);
     }
 }
+
+inventory::submit!(crate::app::commands::AppCommandFamily {
+    order: 350,
+    dispatch: |app, cmd, i| app.dispatch_count(cmd, i),
+});

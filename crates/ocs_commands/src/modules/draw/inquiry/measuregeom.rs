@@ -1676,14 +1676,6 @@ impl CadCommand for MeasureGeomCommand {
             || (self.mode == Mode::Area && self.step == AreaStep::Objects)
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         // Never reuse an entity injected for a previous pick.
         let picked = self.picked.take();
@@ -1930,6 +1922,23 @@ impl CadCommand for MeasureGeomCommand {
     fn hover_entity_mut(&mut self) -> Option<&mut dyn crate::command::HoverEntity> {
         Some(self)
     }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for MeasureGeomCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
 }
 
 impl crate::command::HoverEntity for MeasureGeomCommand {
@@ -2072,7 +2081,7 @@ mod measurement_tests {
         }
     }
     fn pick(command: &mut MeasureGeomCommand, entity: EntityType, id: u64) -> CmdResult {
-        command.inject_picked_entity(entity);
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
         command.on_entity_pick(Handle::new(id), DVec3::ZERO)
     }
     fn line(end: Vector3) -> EntityType {
@@ -2103,19 +2112,19 @@ mod measurement_tests {
         command.hover_entity_mut().map(|c| c.inject_hover_entity(handle, region.clone()));
         for radius in [10.0, 2.0] {
             let point = DVec3::X * radius;
-            command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(handle, point));
+            let _ = command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(handle, point));
             assert_eq!(
                 command.live_readout().and_then(|c| c.measurement_readout(point)),
                 Some(MeasureGeomCommand::radius_msg(radius))
             );
-            command.inject_picked_entity(region.clone());
+            command.pick_injection_mut().map(|c| c.inject_picked_entity(region.clone()));
             assert_eq!(
                 result(command.on_entity_pick(handle, point)),
                 MeasureGeomCommand::radius_msg(radius)
             );
         }
         assert_eq!(format!("{region:?}"), before);
-        command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(Handle::NULL, DVec3::ZERO));
+        let _ = command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(Handle::NULL, DVec3::ZERO));
         assert!(command.live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO)).is_none());
     }
 
@@ -2154,7 +2163,7 @@ mod measurement_tests {
                 CmdResult::ReportError(_)
             ));
         }
-        command.inject_picked_entity(EntityType::Circle(Circle::from_coords(0.0, 0.0, 0.0, 2.0)));
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(EntityType::Circle(Circle::from_coords(0.0, 0.0, 0.0, 2.0))));
         assert!(matches!(
             command.on_entity_pick(Handle::NULL, DVec3::ZERO),
             CmdResult::NeedPoint
@@ -2278,14 +2287,14 @@ mod measurement_tests {
             handle,
             EntityType::Circle(Circle::from_coords(0.0, 0.0, 0.0, 2.0)),
         ));
-        command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(handle, DVec3::ZERO));
+        let _ = command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(handle, DVec3::ZERO));
         assert!(command
             .live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO))
             .unwrap()
             .contains("2.0000"));
         assert!(!command.hover_entity().is_some_and(|c| c.wants_hover_entity(handle)));
         assert!(command.picked.is_none());
-        command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(Handle::NULL, DVec3::ZERO));
+        let _ = command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(Handle::NULL, DVec3::ZERO));
         assert!(command.live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO)).is_none());
         command.hover_entity_mut().map(|c| c.inject_hover_entity(handle, line(Vector3::UNIT_X)));
         assert!(command.live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO)).is_none());

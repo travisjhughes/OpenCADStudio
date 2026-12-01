@@ -63,6 +63,7 @@ dependencies = [
  "ocs_io",
  "ocs_model",
  "ocs_plugin_api",
+ "ocs_prefs",
  "ocs_render",
  "ocs_save",
  "ocs_session",
@@ -134,7 +135,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 [[package]]
 name = "acadrust"
 version = "0.6.9"
-source = "git+https://github.com/hakanaktt/acadrust.git?rev=79e792ae4df19fc7cdc3c14643169041fccf9809#79e792ae4df19fc7cdc3c14643169041fccf9809"
+source = "git+https://github.com/hakanaktt/acadrust.git?rev=c9d7b614e4c5e786b1b25245b2f7adee97b9895c#c9d7b614e4c5e786b1b25245b2f7adee97b9895c"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -3258,7 +3259,7 @@ dependencies = [
 [[package]]
 name = "ifccad"
 version = "2026.48.0"
-source = "git+https://github.com/OpenAEC-Foundation/ifccad.git?rev=207a5ad6f24f73e1e53d994d4c3ac52d1e616ab7#207a5ad6f24f73e1e53d994d4c3ac52d1e616ab7"
+source = "git+https://github.com/OpenAEC-Foundation/ifccad.git?rev=6a2f36e0ee886cf9c13ec99797cdcaed81d9e7e6#6a2f36e0ee886cf9c13ec99797cdcaed81d9e7e6"
 dependencies = [
  "base64 0.22.1",
  "fpmath",
@@ -5025,6 +5026,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ocs_prefs"
+version = "0.1.0"
+dependencies = [
+ "iced",
+ "ocs_base",
+ "ocs_commands",
+ "ocs_io",
+ "ocs_model",
+ "ocs_render",
+ "ocs_ui",
+ "rstest",
+ "serde",
+ "serde_json",
+ "web-sys",
+]
+
+[[package]]
 name = "ocs_render"
 version = "0.1.0"
 dependencies = [
@@ -5201,7 +5219,7 @@ dependencies = [
 [[package]]
 name = "opencaddocument"
 version = "0.1.0"
-source = "git+https://github.com/HakanSeven12/opencaddocument.git?rev=f1a3b680237697bb71ef0873b8ec2f147f5971a5#f1a3b680237697bb71ef0873b8ec2f147f5971a5"
+source = "git+https://github.com/HakanSeven12/opencaddocument.git?rev=48adef804d24ba7ac3c3fb2f28442a42e7d7bd16#48adef804d24ba7ac3c3fb2f28442a42e7d7bd16"
 dependencies = [
  "acadrust",
  "ifccad",

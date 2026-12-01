@@ -21,7 +21,7 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 [[package]]
 name = "acadrust"
 version = "0.6.9"
-source = "git+https://github.com/hakanaktt/acadrust.git?rev=7479b7a1496614ee362a5c45789eb026c93ad2b6#7479b7a1496614ee362a5c45789eb026c93ad2b6"
+source = "git+https://github.com/hakanaktt/acadrust.git?rev=c9d7b614e4c5e786b1b25245b2f7adee97b9895c#c9d7b614e4c5e786b1b25245b2f7adee97b9895c"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
@@ -2898,6 +2898,7 @@ dependencies = [
  "fluent",
  "fluent-syntax",
  "fontdb",
+ "getrandom 0.4.3",
  "i18n-embed",
  "iced",
  "iced_aw",
@@ -2915,7 +2916,7 @@ dependencies = [
 [[package]]
 name = "opencaddocument"
 version = "0.1.0"
-source = "git+https://github.com/HakanSeven12/opencaddocument.git?rev=ea605412a71e3692a6d341fef045afeda56d0251#ea605412a71e3692a6d341fef045afeda56d0251"
+source = "git+https://github.com/HakanSeven12/opencaddocument.git?rev=48adef804d24ba7ac3c3fb2f28442a42e7d7bd16#48adef804d24ba7ac3c3fb2f28442a42e7d7bd16"
 dependencies = [
  "acadrust",
  "serde",

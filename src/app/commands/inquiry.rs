@@ -165,7 +165,7 @@ impl OpenCADStudio {
         self.tabs[i].active_grip = None;
         self.grip_edit.grip_hover = None;
         self.grip_edit.grip_popup = None;
-        self.visibility_popup = None;
+        self.block_dialogs.visibility_popup = None;
         self.table_edit_ui.table_popup = None;
         // Entering BEDIT changes which block is assembled, not the
         // cached geometry of that block's entities or Model space.
@@ -200,7 +200,7 @@ impl OpenCADStudio {
         self.tabs[i].active_grip = None;
         self.grip_edit.grip_hover = None;
         self.grip_edit.grip_popup = None;
-        self.visibility_popup = None;
+        self.block_dialogs.visibility_popup = None;
         self.table_edit_ui.table_popup = None;
 
         let parent_index = return_block.and_then(|parent_name| {
@@ -351,13 +351,13 @@ impl OpenCADStudio {
             ribbon_linetype: self.ribbon.active_linetype.clone(),
             ribbon_lineweight: self.ribbon.active_lineweight,
         };
-        self.add_selected_restore = Some(restore);
+        self.selection_ui.add_selected_restore = Some(restore);
         if !self.tabs[i]
             .scene
             .session.document
             .set_current_entity_transparency(transparency)
         {
-            self.add_selected_restore = None;
+            self.selection_ui.add_selected_restore = None;
             self.command_line
                 .push_error("ADDSELECTED: template transparency cannot be adopted.");
             return Task::none();
@@ -428,7 +428,7 @@ impl OpenCADStudio {
     /// it launched ends (commit / cancel / interrupt). No-op unless an
     /// ADDSELECTED override is pending. Issue #239.
     pub(crate) fn restore_add_selected_defaults(&mut self) {
-        let Some(r) = self.add_selected_restore.take() else {
+        let Some(r) = self.selection_ui.add_selected_restore.take() else {
             return;
         };
         let i = self.active_tab;
@@ -973,7 +973,8 @@ inventory::submit!(crate::app::commands::AppCommandStart {
     start: start_qselect,
 });
 
-/// COMMANDHISTORY shows or hides the Command History pallet.
+/// COMMANDHISTORY (and TEXTSCR, the text window) shows or hides the
+/// Command History pallet.
 fn start_commandhistory(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     let id = crate::ui::dock::PanelId::CommandHistory;
     let open = !app.dock_panel_wanted(id);
@@ -984,7 +985,7 @@ fn start_commandhistory(app: &mut OpenCADStudio, _command_text: &str, _i: usize)
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["COMMANDHISTORY"],
+    names: &["COMMANDHISTORY", "TEXTSCR"],
     start: start_commandhistory,
 });
 
@@ -1249,7 +1250,7 @@ fn start_splinedit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opt
             if app.reject_locked_edit(i, *handle) {
                 return Some(Task::none());
             }
-            cmd_obj.inject_picked_entity(entity);
+            cmd_obj.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
             cmd_obj.on_entity_pick(*handle, glam::DVec3::ZERO);
         }
     }
@@ -2259,9 +2260,9 @@ fn start_cal_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
             crate::t!("Usage: CAL <expression>   e.g. CAL (2+3)*4").as_ref(),
         );
     } else {
-        app.cal_context.base_unit = crate::app::quick_calc::base_unit(&app.tabs[i]);
-        app.cal_context.sysvars = Some(crate::app::quick_calc::sysvars(&app.tabs[i]));
-        match crate::calc::evaluate(expr, &mut app.cal_context) {
+        app.palettes.cal_context.base_unit = crate::app::quick_calc::base_unit(&app.tabs[i]);
+        app.palettes.cal_context.sysvars = Some(crate::app::quick_calc::sysvars(&app.tabs[i]));
+        match crate::calc::evaluate(expr, &mut app.palettes.cal_context) {
             Ok(v) => {
                 let v = v.display();
                 app.command_line.push_output(crate::tf!("= {v}").as_ref())
@@ -2287,4 +2288,9 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "QC ",
     start: start_cal_args,
+});
+
+inventory::submit!(crate::app::commands::AppCommandFamily {
+    order: 390,
+    dispatch: |app, cmd, i| app.dispatch_inquiry(cmd, i),
 });

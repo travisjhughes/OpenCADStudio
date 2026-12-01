@@ -264,11 +264,6 @@ impl CadCommand for SolidEditCommand {
         )
     }
 
-    fn picked_faces(&self) -> Option<(Handle, &[FacePick])> {
-        let target = self.target.filter(|_| !self.edges() && !self.picks.is_empty())?;
-        Some((target, &self.picks))
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -529,6 +524,17 @@ impl CadCommand for SolidEditCommand {
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
     }
+
+    fn host_display(&self) -> Option<&dyn crate::command::HostDisplay> {
+        Some(self)
+    }
+}
+
+impl crate::command::HostDisplay for SolidEditCommand {
+    fn picked_faces(&self) -> Option<(Handle, &[FacePick])> {
+        let target = self.target.filter(|_| !self.edges() && !self.picks.is_empty())?;
+        Some((target, &self.picks))
+    }
 }
 
 impl crate::command::EntityPickOptions for SolidEditCommand {
@@ -602,31 +608,49 @@ impl CadCommand for ExtractEdgesCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        true
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.handles = entities
-            .into_iter()
-            .filter_map(|entry| has_edges(&entry.entity).then_some(entry.handle))
-            .collect();
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        self.on_enter()
-    }
-
     fn selection_options(&self) -> Option<&dyn crate::command::SelectionOptions> {
         Some(self)
     }
 
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for ExtractEdgesCommand {
+    fn is_selection_gathering(&self) -> bool {
+        true
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        self.on_enter()
+    }
+}
+
+impl crate::command::SelectionEntities for ExtractEdgesCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.handles = entities
+            .into_iter()
+            .filter_map(|entry| has_edges(&entry.entity).then_some(entry.handle))
+            .collect();
     }
 }
 

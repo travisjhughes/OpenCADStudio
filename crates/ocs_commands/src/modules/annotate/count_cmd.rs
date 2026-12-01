@@ -153,27 +153,8 @@ impl CadCommand for CountCommand {
         self.step == Step::Area
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.step == Step::Targets
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        // The selection arrives whole after every pick; the driver reports
-        // what each pick found.
-        self.targets = handles;
-        CmdResult::NeedPoint
-    }
-
     fn needs_entity_pick(&self) -> bool {
         self.step == Step::Object
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
@@ -268,6 +249,43 @@ impl CadCommand for CountCommand {
             WireModel::CYAN,
             false,
         ))
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for CountCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.step == Step::Targets
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        // The selection arrives whole after every pick; the driver reports
+        // what each pick found.
+        self.targets = handles;
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for CountCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
     }
 }
 
@@ -479,15 +497,6 @@ impl CadCommand for UpdateFieldCommand {
         crate::t!("Select objects:").into_owned()
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        true
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.selected = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_point(&mut self, _pt: DVec3) -> CmdResult {
         CmdResult::NeedPoint
     }
@@ -500,6 +509,24 @@ impl CadCommand for UpdateFieldCommand {
             .map(|h| format!("{:X}", h.value()))
             .collect();
         CmdResult::Dispatch(format!("_UPDATEFIELDRUN {}", handles.join(",")))
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for UpdateFieldCommand {
+    fn is_selection_gathering(&self) -> bool {
+        true
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.selected = handles;
+        CmdResult::NeedPoint
     }
 }
 

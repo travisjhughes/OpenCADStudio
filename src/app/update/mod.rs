@@ -270,8 +270,8 @@ impl OpenCADStudio {
     /// expanded command line does).
     pub(in crate::app) fn sync_command_history_panel(&mut self) {
         let latest = self.command_line.history_plain_text();
-        if self.history_content.text() != latest {
-            self.history_content = iced::widget::text_editor::Content::with_text(&latest);
+        if self.command_line_ui.history_content.text() != latest {
+            self.command_line_ui.history_content = iced::widget::text_editor::Content::with_text(&latest);
         }
     }
 
@@ -280,10 +280,10 @@ impl OpenCADStudio {
             return;
         }
         let latest = self.command_line.history_plain_text();
-        if self.history_content.text() == latest {
+        if self.command_line_ui.history_content.text() == latest {
             return;
         }
-        self.history_content = iced::widget::text_editor::Content::with_text(&latest);
+        self.command_line_ui.history_content = iced::widget::text_editor::Content::with_text(&latest);
         // The outer scrollable is anchored to the newest lines. Leaving the
         // editor cursor at its initial position also keeps horizontal scroll at
         // zero, so the first glyph of each line cannot be clipped.
@@ -521,6 +521,7 @@ impl OpenCADStudio {
             // Cancel or ✕ ends the command that asked (measured).
             // Cancel or ✕ drops the window; what Apply wrote stays.
             Some(PointGroup) => self.point_ui.point_tools.point_group = None,
+            Some(PointSettings) => self.point_ui.point_tools.settings = None,
             Some(CorridorPoints) => self.point_ui.point_tools.corridor = None,
             Some(CreateSurface) => self.dialogs.surface_dialogs.create = None,
             Some(GradingGroupSelect) => self.dialogs.surface_dialogs.grading = None,
@@ -895,17 +896,17 @@ impl OpenCADStudio {
     /// A dynamic UCS lasts for the command that set it: once that tab's
     /// command has ended, the UCS it replaced comes back.
     fn restore_dynamic_ucs_after_command(&mut self) {
-        let Some((tab_id, _)) = self.dynamic_ucs_restore else {
+        let Some((tab_id, _)) = self.drafting_settings.dynamic_ucs_restore else {
             return;
         };
         let Some(i) = self.tabs.iter().position(|tab| tab.id == tab_id) else {
-            self.dynamic_ucs_restore = None;
+            self.drafting_settings.dynamic_ucs_restore = None;
             return;
         };
         if self.tabs[i].active_cmd.is_some() {
             return;
         }
-        if let Some((_, saved)) = self.dynamic_ucs_restore.take() {
+        if let Some((_, saved)) = self.drafting_settings.dynamic_ucs_restore.take() {
             self.tabs[i].active_ucs = saved;
             self.tabs[i].sync_ucs_to_scene();
         }
@@ -1340,9 +1341,9 @@ impl OpenCADStudio {
         let gathering = self.tabs[self.active_tab]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.is_selection_gathering());
+            .is_some_and(|c| c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
         let prompt = match prompt {
-            Some(p) if gathering && self.select_remove_mode => Some(match p.split_once("  ") {
+            Some(p) if gathering && self.selection_ui.select_remove_mode => Some(match p.split_once("  ") {
                 Some((cmd, _)) => crate::t!("%{cmd}  Remove objects:", cmd = cmd).into_owned(),
                 None => crate::t!("Remove objects:").into_owned(),
             }),

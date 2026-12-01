@@ -49,13 +49,6 @@ impl OpenCADStudio {
         dir
     }
 
-    pub(super) fn dispatch_fileops(&mut self, cmd: &str, _i: usize) -> Option<Task<Message>> {
-        match cmd {
-
-            _ => return None,
-        }
-    }
-
     /// Announce a script and feed its rows to the same runner the `--script`
     /// startup flag uses — shared by the native `SCRIPT <path>` read and the
     /// web picker's `ScriptFilePicked`.
@@ -868,10 +861,10 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// ── Frame-budget HUD (Phase 5.3) ───────────────────────────────
 /// Toggle the per-rebuild wire-tessellation readout overlay.
 fn start_perf(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    app.perf_hud = !app.perf_hud;
-    crate::perf::set_ui_enabled(app.perf_hud);
+    app.status_ui.perf_hud = !app.status_ui.perf_hud;
+    crate::perf::set_ui_enabled(app.status_ui.perf_hud);
     app.command_line.push_info(
-        crate::t!(if app.perf_hud {
+        crate::t!(if app.status_ui.perf_hud {
             "PERF panel on — tracing render and interaction costs"
         } else {
             "PERF panel off"

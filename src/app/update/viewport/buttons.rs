@@ -13,8 +13,8 @@ impl OpenCADStudio {
         self.tabs[i].measurement.dismiss_result();
         self.block_dialogs.block_palette.pressed = None;
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.set_ctrl(self.keys.ctrl_down);
-            command.set_shift(self.keys.shift_down);
+            command.modifier_keys_mut().map(|c| c.set_ctrl(self.keys.ctrl_down));
+            command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
         }
         // A left-click during a command resets the right-click cycle, so
         // the next right-click acts as Enter again rather than opening
@@ -44,7 +44,7 @@ impl OpenCADStudio {
         }
         // Outside-click dismiss for the visibility-state dropdown
         // (its buttons sit above this mouse_area).
-        if self.visibility_popup.take().is_some() {
+        if self.block_dialogs.visibility_popup.take().is_some() {
             return Task::none();
         }
         if self.table_edit_ui.table_popup.take().is_some() {
@@ -747,7 +747,7 @@ impl OpenCADStudio {
             && self.point_input.drag_move.is_none()
             && self.tabs[i].scene.selection.borrow().gesture.box_anchor.is_none()
             && self.tabs[i].active_cmd.as_ref().map_or(self.prefs.pick_first, |command| {
-                command.is_selection_gathering()
+                command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())
                     && !command.drag_selection().is_some_and(|drag| drag.accepts_drag_selection())
                     && command.selection_markers().is_none()
                     && command.selection_options().and_then(|options| options.selection_path()).is_none()
@@ -866,8 +866,8 @@ impl OpenCADStudio {
             return Task::batch([placed, self.feed_command(crate::command::StepInput::Enter)]);
         }
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.set_ctrl(self.keys.ctrl_down);
-            command.set_shift(self.keys.shift_down);
+            command.modifier_keys_mut().map(|c| c.set_ctrl(self.keys.ctrl_down));
+            command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
             if command.stretch_edit_mut().is_some_and(|c| c.consume_stretch_remove_release()) {
                 self.tabs[i]
                     .scene
@@ -923,7 +923,7 @@ impl OpenCADStudio {
                 self.tabs[i]
                     .active_cmd
                     .as_ref()
-                    .is_none_or(|command| command.is_selection_gathering()),
+                    .is_none_or(|command| command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())),
             );
             (p, is_click, sel.input.left_down)
         };
@@ -1025,7 +1025,7 @@ impl OpenCADStudio {
         let is_gathering = self.tabs[i]
             .active_cmd
             .as_ref()
-            .map(|c| c.is_selection_gathering())
+            .map(|c| c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()))
             .unwrap_or(false);
         let selection_box_active = self.tabs[i]
             .scene
@@ -1050,7 +1050,7 @@ impl OpenCADStudio {
         let raw_pick = self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.wants_raw_point());
+            .is_some_and(|c| c.point_step_details().map_or(false, |cap| cap.wants_raw_point()));
         let free_point = is_window_corner || raw_pick;
 
         if is_down
@@ -1111,7 +1111,7 @@ impl OpenCADStudio {
                 let is_gathering = self.tabs[i]
                     .active_cmd
                     .as_ref()
-                    .is_some_and(|c| c.is_selection_gathering());
+                    .is_some_and(|c| c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
                 // An entity pick or a selection gather never snaps, so it
                 // skips the snap candidate query too.
                 let skips_snap = (needs_entity_click && !entity_click_takes_points) || is_gathering;
@@ -1410,8 +1410,8 @@ impl OpenCADStudio {
             };
 
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                command.set_ctrl(self.keys.ctrl_down);
-                command.set_shift(self.keys.shift_down);
+                command.modifier_keys_mut().map(|c| c.set_ctrl(self.keys.ctrl_down));
+                command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
             }
             let result = if self.tabs[i]
                 .active_cmd
@@ -1640,7 +1640,7 @@ impl OpenCADStudio {
                     let inject_first = self.tabs[i]
                         .active_cmd
                         .as_ref()
-                        .map(|c| c.inject_before_entity_pick())
+                        .map(|c| c.pick_injection().is_some_and(|c| c.inject_before_entity_pick()))
                         .unwrap_or(false);
                     if inject_first {
                         if let Some(entity) = nested
@@ -1649,8 +1649,8 @@ impl OpenCADStudio {
                         {
                             let tab = &mut self.tabs[i];
                             if let Some(cmd) = tab.active_cmd.as_mut() {
-                                cmd.inject_picked_entity(entity);
-                                cmd.inject_picked_from(&tab.scene.session.document);
+                                cmd.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
+                                cmd.pick_injection_mut().map(|c| c.inject_picked_from(&tab.scene.session.document));
                             }
                         }
                     }
@@ -1662,7 +1662,7 @@ impl OpenCADStudio {
                     let shift = self.keys.shift_down;
                     let result = self.tabs[i].active_cmd.as_mut().map(|c| {
                         // Shift-swap state for TRIM/EXTEND (#336).
-                        c.set_shift(shift);
+                        c.modifier_keys_mut().map(|c| c.set_shift(shift));
                         c.entity_pick_options_mut().map(|c| c.set_entity_pick_direction(entity_pick_direction));
                         c.on_entity_pick(handle, entity_pick_point)
                     });
@@ -1727,7 +1727,7 @@ impl OpenCADStudio {
                                 self.tabs[i].scene.session.document.get_entity(handle).cloned()
                             {
                                 if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                                    cmd.inject_picked_entity(entity);
+                                    cmd.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
                                     let prompt = cmd.prompt();
                                     self.command_line.push_info(&prompt);
                                 }
@@ -1887,7 +1887,7 @@ impl OpenCADStudio {
                     if let Some(a) = self.tabs[i]
                         .active_cmd
                         .as_ref()
-                        .and_then(|c| c.resolved_anchor())
+                        .and_then(|c| c.point_step_details().map_or(None, |cap| cap.resolved_anchor()))
                     {
                         self.point_input.last_point = Some(a);
                     }
@@ -2063,7 +2063,7 @@ impl OpenCADStudio {
                         });
                     }
                     let result = self.tabs[i].active_cmd.as_mut().and_then(|command| {
-                        command.set_shift(self.keys.shift_down);
+                        command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
                         command.drag_selection_mut().and_then(|c| c.on_drag_selection(
                             &fence,
                             window,
@@ -2208,7 +2208,7 @@ properties={:.1}ms picked={}",
                             bounds,
                             aperture_px: crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
                         };
-                        let remove = self.keys.shift_down || self.select_remove_mode;
+                        let remove = self.keys.shift_down || self.selection_ui.select_remove_mode;
                         let tab = &mut self.tabs[i];
                         let hit = tab.active_cmd.as_mut().and_then(|command| {
                             command.selection_markers_mut().and_then(|c| c.on_selection_marker_click(
@@ -2366,11 +2366,11 @@ properties={:.1}ms picked={}",
                                 cands.into_iter().filter(|h| seen.insert(*h)).collect();
                             if cands.len() >= 2 {
                                 // Overlap: open the list box at the cursor.
-                                self.cycle_candidates = Some(crate::app::SelectionCycle {
+                                self.selection_ui.cycle_candidates = Some(crate::app::SelectionCycle {
                                     tab_id: self.tabs[i].id,
                                     point: p_full,
                                     handles: cands,
-                                    modifiers: Some((self.keys.shift_down, self.select_remove_mode)),
+                                    modifiers: Some((self.keys.shift_down, self.selection_ui.select_remove_mode)),
                                 });
                                 handled_by_cycling = true;
                             }
@@ -2400,7 +2400,7 @@ properties={:.1}ms picked={}",
                                     i,
                                     handle,
                                     self.keys.shift_down,
-                                    self.select_remove_mode,
+                                    self.selection_ui.select_remove_mode,
                                 );
                             } else {
                                 // Empty-space click only ARMS a box here; it
@@ -2468,7 +2468,7 @@ was_selected={}",
                         },
                     );
                     let command_result = self.tabs[i].active_cmd.as_mut().and_then(|command| {
-                        command.set_shift(self.keys.shift_down);
+                        command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
                         command.drag_selection_mut().and_then(|c| c.on_drag_selection(
                             &command_fence,
                             Some((command_min, command_max)),
@@ -2493,7 +2493,7 @@ was_selected={}",
                     let crossing = box_crossing;
                     if self.tabs[i].active_cmd.is_none()
                         && !self.keys.shift_down
-                        && !self.select_remove_mode
+                        && !self.selection_ui.select_remove_mode
                     {
                         self.tabs[i].last_crossing_window = if crossing {
                             Some((command_min, command_max))

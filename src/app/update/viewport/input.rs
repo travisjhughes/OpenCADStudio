@@ -144,12 +144,12 @@ impl OpenCADStudio {
         // in the drawing area tells the drawing area's offset.
         if let iced::touch::Event::FingerMoved { position, .. } = event {
             let cursor = self.tabs[i].scene.selection.borrow().input.last_move_pos;
-            if let Some(cursor) = cursor.filter(|_| self.touch.fingers() == 1) {
-                self.touch_offset = Some(position - cursor);
+            if let Some(cursor) = cursor.filter(|_| self.nav_input.touch.fingers() == 1) {
+                self.nav_input.touch_offset = Some(position - cursor);
             }
         }
         let mut tasks = Vec::new();
-        for action in self.touch.event(event) {
+        for action in self.nav_input.touch.event(event) {
             match action {
                 TouchAction::Cancel => {
                     self.tabs[i]
@@ -167,7 +167,7 @@ impl OpenCADStudio {
                 TouchAction::Zoom { factor, centre } => {
                     // Zoom about the fingers once the drawing area's place in
                     // the window is known; until then about the first finger.
-                    if let Some(offset) = self.touch_offset {
+                    if let Some(offset) = self.nav_input.touch_offset {
                         self.tabs[i]
                             .scene
                             .selection
@@ -635,8 +635,8 @@ impl OpenCADStudio {
         }
         self.push_ucs_to_cmd(i);
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.set_ctrl(self.keys.ctrl_down);
-            command.set_shift(self.keys.shift_down);
+            command.modifier_keys_mut().map(|c| c.set_ctrl(self.keys.ctrl_down));
+            command.modifier_keys_mut().map(|c| c.set_shift(self.keys.shift_down));
         }
         let deferred_command = self.tabs[i].active_cmd.as_ref().is_some_and(|command| {
             command.needs_entity_pick() && command.presspull().is_some_and(|c| c.entity_pick_deferred_hover())
@@ -644,7 +644,7 @@ impl OpenCADStudio {
         let is_gathering = self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|command| command.is_selection_gathering());
+            .is_some_and(|command| command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
         let navigating = self.tabs[i].scene.selection.borrow().input.middle_down;
         if (self.tabs[i].active_cmd.is_some() && !deferred_command && !is_gathering) || navigating {
             self.clear_navigation_hover(i);

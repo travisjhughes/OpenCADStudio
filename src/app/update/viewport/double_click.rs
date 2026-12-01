@@ -102,7 +102,7 @@ impl OpenCADStudio {
         }
         // An embedded document opens in its own program.
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(task) = self.edit_ole_package(i, handle) {
+        if let Some(task) = self.ask_open_ole_package(i, handle) {
             return Some(task);
         }
         // Table double-click: shared TABLEDIT editor setup. A
@@ -217,7 +217,7 @@ impl OpenCADStudio {
             !command.needs_entity_pick()
                 && !command.object_point_pick().is_some_and(|c| c.needs_structure_point_pick())
                 && !command.tangent_input().is_some_and(|c| c.needs_tangent_pick())
-                && !command.is_selection_gathering()
+                && !command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())
         });
         if point_pick_pending {
             self.snap_ui.snap_dwell = Some(crate::app::SnapDwell {

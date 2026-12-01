@@ -154,8 +154,6 @@ impl OpenCADStudio {
             command_line_opacity: self.command_line.opacity_percent(),
             command_line_font: self.command_line.font_family().to_owned(),
             command_line_font_size: self.command_line.font_size(),
-            snap_spacing_x: self.snapper.snap_spacing_x,
-            snap_spacing_y: self.snapper.snap_spacing_y,
             block_recent: self.block_dialogs.block_palette.recent.clone(),
             block_favorites: self.block_dialogs.block_palette.favorites.clone(),
             block_libraries: self.block_dialogs.block_palette.libraries.clone(),
@@ -199,7 +197,7 @@ impl OpenCADStudio {
         // buffer rather than the value, so it is reseeded whenever the value
         // is restored from behind it — a start-up, or the Options window's
         // own Close putting a change back.
-        self.zoom_factor_input = self.prefs.zoom_factor.to_string();
+        self.options_dialog.zoom_factor_input = self.prefs.zoom_factor.to_string();
         self.prefs.cursor_size = s.cursor_size.clamp(1, 100);
         self.prefs.pick_box = s.pick_box.clamp(0, 50);
         self.snapper.osnap_radius_px = if s.aperture.is_finite() {
@@ -300,7 +298,7 @@ impl OpenCADStudio {
         crate::modules::insert::dgn_import::set_settings(s.dgn_import);
         self.prefs.pdf_shx_text = crate::modules::insert::pdf_shx_text::settings();
         self.prefs.dgn_import = crate::modules::insert::dgn_import::settings();
-        self.crosshair_color_input = s
+        self.options_dialog.crosshair_color_input = s
             .crosshair_color
             .map(crate::app::config::rgb_to_hex)
             .unwrap_or_default();
@@ -380,8 +378,10 @@ impl OpenCADStudio {
             crate::app::settings::clamp_commandline_fade_ms(s.commandline_fade_ms);
         self.command_line
             .set_commandline_fade_ms(self.prefs.commandline_fade_ms.clamp(0, 60000) as u32);
-        self.snapper.snap_spacing_x = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_x);
-        self.snapper.snap_spacing_y = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_y);
+        self.prefs.snap_spacing_x = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_x);
+        self.prefs.snap_spacing_y = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_y);
+        self.snapper.snap_spacing_x = self.prefs.snap_spacing_x;
+        self.snapper.snap_spacing_y = self.prefs.snap_spacing_y;
         self.prefs.grid_spacing_x = crate::app::settings::sanitize_snap_spacing(s.grid_spacing_x);
         self.prefs.grid_spacing_y = crate::app::settings::sanitize_snap_spacing(s.grid_spacing_y);
         self.prefs.grid_major_every = crate::app::settings::sanitize_grid_major(s.grid_major_every);
@@ -524,7 +524,7 @@ impl OpenCADStudio {
         // its overrides.
         self.tabs[i].scene.annotation_edits.dim_overrides =
             crate::scene::creation_style::header_dim_overrides(&self.tabs[i].scene.session.document);
-        self.ortho_mode = ortho;
+        self.drafting_settings.ortho_mode = ortho;
         // Ortho and Polar are mutually exclusive (ToggleOrtho clears Polar).
         if ortho {
             self.prefs.polar = false;
@@ -552,7 +552,7 @@ impl OpenCADStudio {
             self.snapper.snap_enabled,
         );
         let h = &mut self.tabs[i].scene.session.document.header;
-        h.ortho_mode = self.ortho_mode;
+        h.ortho_mode = self.drafting_settings.ortho_mode;
         h.object_snap_mode = osmode;
         // The header's dimension variables are the current style with its
         // overrides, so the overrides stay with the drawing.
@@ -808,7 +808,7 @@ impl OpenCADStudio {
             },
             statusbar: self.status_ui.statusbar_config.clone(),
             dock: {
-                let mut dock = self.dock.clone();
+                let mut dock = self.dock_ui.dock.clone();
                 dock.ensure_settings();
                 dock
             },
@@ -826,7 +826,7 @@ impl OpenCADStudio {
             file_tabs_above_docks: self.doc_tabs_ui.file_tabs_above_docks,
             show_layout_tabs: self.panels_shown.show_layout_tabs,
             graphic_fills_on_current_layer: self.palettes.graphic_attributes.fill_on_current_layer,
-            annotation_auto_scale: self.annotation_auto_scale,
+            annotation_auto_scale: self.anno_scale.annotation_auto_scale,
             ribbon: crate::app::config::RibbonConfig {
                 layout: self.ribbon.layout().clone(),
             },
@@ -899,7 +899,7 @@ impl OpenCADStudio {
         self.status_ui.statusbar_config = cfg.statusbar;
         let mut dock = cfg.dock;
         dock.ensure_settings();
-        self.dock = dock;
+        self.dock_ui.dock = dock;
         self.panels_shown.show_graphic_attributes = cfg.show_graphic_attributes;
         self.panels_shown.show_tool_palettes = cfg.show_tool_palettes;
         self.ribbon.show_tool_palettes = self.panels_shown.show_tool_palettes;
@@ -911,14 +911,14 @@ impl OpenCADStudio {
             self.sync_command_history_panel();
         }
         // The pallets and tabs come back as they were left (#2616).
-        self.panels_shown.show_layers = cfg.show_layers && self.dock.is_placed(crate::ui::dock::PanelId::Layers);
+        self.panels_shown.show_layers = cfg.show_layers && self.dock_ui.dock.is_placed(crate::ui::dock::PanelId::Layers);
         self.panels_shown.show_block_palette =
-            cfg.show_block_palette && self.dock.is_placed(crate::ui::dock::PanelId::BlockPalette);
+            cfg.show_block_palette && self.dock_ui.dock.is_placed(crate::ui::dock::PanelId::BlockPalette);
         self.palettes.files_palette.show =
-            cfg.show_files_palette && self.dock.is_placed(crate::ui::dock::PanelId::Files);
+            cfg.show_files_palette && self.dock_ui.dock.is_placed(crate::ui::dock::PanelId::Files);
         self.files_palette_restore();
         self.panels_shown.show_external_references = cfg.show_external_references
-            && self.dock.is_placed(crate::ui::dock::PanelId::ExternalReferences);
+            && self.dock_ui.dock.is_placed(crate::ui::dock::PanelId::ExternalReferences);
         self.panels_shown.show_file_tabs = cfg.show_file_tabs;
         self.control.start_enabled = cfg.mcp_enabled;
         self.doc_tabs_ui.file_tabs_above_docks = cfg.file_tabs_above_docks;
@@ -927,12 +927,12 @@ impl OpenCADStudio {
         self.ribbon.set_layout_tabs(self.panels_shown.show_layout_tabs);
         self.palettes.graphic_attributes.fill_on_current_layer = cfg.graphic_fills_on_current_layer;
         if self.panels_shown.show_graphic_attributes {
-            self.dock
+            self.dock_ui.dock
                 .dock_below_properties(crate::ui::dock::PanelId::GraphicAttributes);
         }
         self.ribbon
             .set_graphic_attributes(self.panels_shown.show_graphic_attributes);
-        self.annotation_auto_scale = cfg.annotation_auto_scale.clamp(-4, 4);
+        self.anno_scale.annotation_auto_scale = cfg.annotation_auto_scale.clamp(-4, 4);
         self.ribbon.set_layout(cfg.ribbon.layout);
         self.plot_ui.plot_dialog = cfg.plot;
         self.menus.context_menu_custom = cfg.context_menu;
@@ -952,9 +952,9 @@ impl OpenCADStudio {
     /// persists immediately without thrashing native or browser storage.
     pub(in crate::app) fn save_config(&mut self) {
         let cur = self.current_config();
-        let Some(prev) = self.last_saved_config.as_ref() else {
+        let Some(prev) = self.lifecycle.last_saved_config.as_ref() else {
             cur.save();
-            self.last_saved_config = Some(cur);
+            self.lifecycle.last_saved_config = Some(cur);
             return;
         };
         if *prev == cur {
@@ -971,7 +971,7 @@ impl OpenCADStudio {
         if !same_on_disk {
             cur.save();
         }
-        self.last_saved_config = Some(cur);
+        self.lifecycle.last_saved_config = Some(cur);
     }
 
     /// Back-compat name for the many "a preference changed, persist it" sites.

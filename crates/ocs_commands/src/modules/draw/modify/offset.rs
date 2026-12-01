@@ -683,14 +683,6 @@ impl CadCommand for OffsetCommand {
         "OFFSET"
     }
 
-    /// The offset distance and the second point of a picked distance refuse
-    /// as a distance prompt with keywords (measured).
-    fn point_rejection(&self) -> Option<String> {
-        matches!(self.step, Step::Distance | Step::ReferenceSecond { .. }).then(|| {
-            t!("Requires numeric distance, two points, or option keyword.").into_owned()
-        })
-    }
-
     fn prompt(&self) -> String {
         match self.awaiting {
             Some(Await::Erase) => {
@@ -843,14 +835,6 @@ impl CadCommand for OffsetCommand {
 
     fn needs_entity_pick(&self) -> bool {
         matches!(self.step, Step::SelectObject { .. })
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
@@ -1102,6 +1086,37 @@ impl CadCommand for OffsetCommand {
 
     fn document_feedback_mut(&mut self) -> Option<&mut dyn crate::command::DocumentFeedback> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for OffsetCommand {
+    /// The offset distance and the second point of a picked distance refuse
+    /// as a distance prompt with keywords (measured).
+    fn point_rejection(&self) -> Option<String> {
+        matches!(self.step, Step::Distance | Step::ReferenceSecond { .. }).then(|| {
+            t!("Requires numeric distance, two points, or option keyword.").into_owned()
+        })
+    }
+}
+
+impl crate::command::PickInjection for OffsetCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
     }
 }
 

@@ -161,6 +161,27 @@ pub(crate) struct AppCommandMatch {
 
 inventory::collect!(AppCommandMatch);
 
+/// A dispatch family: a handler that reads the command text itself and
+/// answers `None` for a line that is not its own. The families are tried
+/// after the registered names, prefixes and matchers, lowest `order` first;
+/// the order is what decides between two families that would both answer.
+pub(crate) struct AppCommandFamily {
+    pub order: u16,
+    pub dispatch: fn(&mut OpenCADStudio, &str, usize) -> Option<Task<Message>>,
+}
+
+inventory::collect!(AppCommandFamily);
+
+/// The registered families in their order.
+fn families() -> &'static [&'static AppCommandFamily] {
+    static SORTED: std::sync::OnceLock<Vec<&'static AppCommandFamily>> = std::sync::OnceLock::new();
+    SORTED.get_or_init(|| {
+        let mut all: Vec<_> = inventory::iter::<AppCommandFamily>.into_iter().collect();
+        all.sort_by_key(|family| family.order);
+        all
+    })
+}
+
 /// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
 /// these macro words, so a button running INSERT or INTERSECT stays a command.
 pub(in crate::app) fn is_point_modifier_token(cmd: &str) -> bool {
@@ -202,7 +223,7 @@ impl OpenCADStudio {
         self.tabs[i].suspended_cmd = None;
         self.tabs[i].transparent_resume = false;
         // So does a 'FILTER / 'QSELECT waiting to hand objects back to it.
-        self.transparent_select = None;
+        self.selection_ui.transparent_select = None;
         // Starting any command leaves interactive navigation modes (their own
         // command arms below re-enable the selected one).
         self.tabs[i].pan_mode = false;
@@ -707,7 +728,7 @@ impl OpenCADStudio {
         // Selection keywords last only for the round that asked for them: a
         // Remove or a fixed Window sense must not quietly still be in force
         // when the next command asks for objects. (#596)
-        self.select_remove_mode = false;
+        self.selection_ui.select_remove_mode = false;
         self.selection_ui.selection_named_set_pending = false;
         crate::modules::draw::select::set_remove_mode(false);
         {
@@ -886,7 +907,7 @@ impl OpenCADStudio {
     /// `Some(task)` for an arm it owns (early-returning or falling through to
     /// `finish_dispatch`), or `None` to defer to the next — equivalent to one
     /// sequential `match` over all arms.
-    fn dispatch_families(&mut self, cmd: &str, i: usize) -> Option<Task<Message>> {
+    pub(in crate::app) fn dispatch_families(&mut self, cmd: &str, i: usize) -> Option<Task<Message>> {
         // Commands started by their name alone (crate::command::CommandStart).
         if let Some(start) = crate::command::command_start(cmd) {
             let command = (start.start)();
@@ -923,155 +944,13 @@ impl OpenCADStudio {
                 }
             }
         }
-        if let Some(t) = self.dispatch_text_layer(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dxeval(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dim_layer(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_table_style_var(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_hatch_var(cmd) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_modemacro_var(cmd) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_layer_variable(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dim_cmd(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dim_inspect(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_mleader_layer(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dash(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_ucsfollow(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_fileops(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_named_selections(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_named_selections_palette(cmd) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_layers(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_xref_attach(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_import(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_model_import(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_files_palette(cmd) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_bvisibility(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_block_cmdline(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_blocks(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_table_cells(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_pdf_underlay(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_pc_colormap(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_pc_extract(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_attdef(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_ole(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_mesh(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_surface(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_mtext_toolbar(cmd) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_sheet_set(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_field(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_hyperlink(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_text_edit(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_spell(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_count(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_geometry_cleanup(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_attout(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_draw(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_dim(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_refedit(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_inquiry(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_view(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_layerprops(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_plotvars(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_blockvars(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_styleprops(cmd, i) {
-            return Some(t);
-        }
-        if let Some(t) = self.dispatch_display(cmd, i) {
-            return Some(t);
+        // The families, in their registered order: handlers that read the
+        // command text themselves (a verb and its words, a variable of their
+        // own), the system variables last.
+        for family in families() {
+            if let Some(task) = (family.dispatch)(self, cmd, i) {
+                return Some(task);
+            }
         }
         None
     }
@@ -1401,6 +1280,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "QC",
         "ASSISTANT",
         "COMMANDHISTORY",
+        "TEXTSCR",
         "HYPERLINK",
         "XOPEN",
         "REGION",

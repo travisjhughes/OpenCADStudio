@@ -65,7 +65,7 @@ impl OpenCADStudio {
         result: crate::app::QSelectResult,
         name: &str,
     ) -> Option<SetTargetRow> {
-        if self.transparent_select.is_some() || self.block_dialog_waits() {
+        if self.selection_ui.transparent_select.is_some() || self.block_dialog_waits() {
             return None;
         }
         if target == crate::app::QSelectTarget::Selection {
@@ -449,3 +449,8 @@ impl OpenCADStudio {
         Some(Task::none())
     }
 }
+
+inventory::submit!(crate::app::commands::AppCommandFamily {
+    order: 130,
+    dispatch: |app, cmd, i| app.dispatch_named_selections(cmd, i),
+});

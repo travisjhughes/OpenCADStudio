@@ -138,36 +138,6 @@ impl CadCommand for DimBreakCommand {
         matches!(self.step, Step::PickDimension | Step::PickCrossing { .. })
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        matches!(self.step, Step::PickDimension)
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, Step::PickDimensions(_))
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<crate::command::SelectionEntity>) {
-        if let Step::PickDimensions(handles) = &mut self.step {
-            *handles = entities
-                .into_iter()
-                .filter(|selected| is_dimension(&selected.entity))
-                .map(|selected| selected.handle)
-                .collect();
-        }
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, _point: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -273,6 +243,63 @@ impl CadCommand for DimBreakCommand {
 
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DimBreakCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, Step::PickDimensions(_))
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for DimBreakCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        matches!(self.step, Step::PickDimension)
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
+    }
+}
+
+impl crate::command::SelectionEntities for DimBreakCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<crate::command::SelectionEntity>) {
+        if let Step::PickDimensions(handles) = &mut self.step {
+            *handles = entities
+                .into_iter()
+                .filter(|selected| is_dimension(&selected.entity))
+                .map(|selected| selected.handle)
+                .collect();
+        }
     }
 }
 

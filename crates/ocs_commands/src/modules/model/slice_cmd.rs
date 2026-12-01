@@ -324,48 +324,11 @@ impl CadCommand for SliceCommand {
         )
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, Step::Targets)
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.selected = entities
-            .into_iter()
-            .filter_map(|item| {
-                matches!(
-                    item.entity,
-                    EntityType::Solid3D(_)
-                        | EntityType::Surface(_)
-                        | EntityType::Mesh(_)
-                        | EntityType::PolygonMesh(_)
-                        | EntityType::PolyfaceMesh(_)
-                )
-                .then_some(item.handle)
-            })
-            .collect();
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-
     fn needs_entity_pick(&self) -> bool {
         matches!(
             self.step,
             Step::PickObject | Step::PickSurface | Step::SurfaceSide
         )
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        matches!(self.step, Step::PickObject | Step::PickSurface)
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, _handle: Handle, _point: DVec3) -> CmdResult {
@@ -463,6 +426,70 @@ impl CadCommand for SliceCommand {
 
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for SliceCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, Step::Targets)
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for SliceCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        matches!(self.step, Step::PickObject | Step::PickSurface)
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
+}
+
+impl crate::command::SelectionEntities for SliceCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.selected = entities
+            .into_iter()
+            .filter_map(|item| {
+                matches!(
+                    item.entity,
+                    EntityType::Solid3D(_)
+                        | EntityType::Surface(_)
+                        | EntityType::Mesh(_)
+                        | EntityType::PolygonMesh(_)
+                        | EntityType::PolyfaceMesh(_)
+                )
+                .then_some(item.handle)
+            })
+            .collect();
     }
 }
 

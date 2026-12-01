@@ -164,8 +164,8 @@ impl OpenCADStudio {
                 let i = self.active_tab;
                 let (should_update, opts, prompt, suggestions) =
                     if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                        let changed = cmd.on_live_input(&live);
-                        let suggestions = cmd.text_suggestions(&live);
+                        let changed = cmd.command_line_assist_mut().is_some_and(|c| c.on_live_input(&live));
+                        let suggestions = cmd.command_line_assist().map_or(Vec::new(), |c| c.text_suggestions(&live));
                         if changed {
                             (true, cmd.options(), cmd.prompt(), suggestions)
                         } else {
@@ -237,7 +237,7 @@ impl OpenCADStudio {
             let i = self.active_tab;
             let (should_update, opts, prompt) = if let Some(cmd) = self.tabs[i].active_cmd.as_mut()
             {
-                if cmd.on_live_input(&live) {
+                if cmd.command_line_assist_mut().is_some_and(|c| c.on_live_input(&live)) {
                     (true, cmd.options(), cmd.prompt())
                 } else {
                     (false, Vec::new(), String::new())
@@ -352,7 +352,7 @@ impl OpenCADStudio {
             let anchor = self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .and_then(|c| c.resolved_anchor())
+                .and_then(|c| c.point_step_details().map_or(None, |cap| cap.resolved_anchor()))
                 .or(self.tabs[i].dyn_anchor)
                 .or(self.point_input.last_point)?;
             let w = self.tabs[i].last_cursor_world;
@@ -586,7 +586,7 @@ impl OpenCADStudio {
         self.tabs[self.active_tab].multiple_cmd = None;
         self.tabs[self.active_tab].measurement.clear();
         // Escape also closes the overlapping-objects list.
-        if self.cycle_candidates.take().is_some() {
+        if self.selection_ui.cycle_candidates.take().is_some() {
             self.tabs[self.active_tab].scene.set_hover_highlight(None);
         }
         // Escape answers a pending client getpoint request first: no point.
@@ -651,7 +651,7 @@ impl OpenCADStudio {
             return self.post_editor_closed(false);
         }
         // Esc cancels an armed pane move.
-        if self.pane_move_from.take().is_some() {
+        if self.layout_ui.pane_move_from.take().is_some() {
             return Task::none();
         }
         // Esc cancels a pending system-variable value prompt.
@@ -713,7 +713,7 @@ impl OpenCADStudio {
         if self.table_edit_ui.table_popup.take().is_some() {
             return Task::none();
         }
-        if self.visibility_popup.take().is_some() {
+        if self.block_dialogs.visibility_popup.take().is_some() {
             self.table_edit_ui.table_popup = None;
             return Task::none();
         }

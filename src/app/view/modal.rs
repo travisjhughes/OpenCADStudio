@@ -39,7 +39,7 @@ impl OpenCADStudio {
         use super::super::ModalKind as K;
         match Some(kind) {
             Some(K::Filter) => self.filter_tool_title(),
-            Some(K::QuickSelect) => super::qselect_tool_title(self.transparent_select.as_deref()),
+            Some(K::QuickSelect) => super::qselect_tool_title(self.selection_ui.transparent_select.as_deref()),
             Some(K::LayerImport) => crate::t!("Import layers").into_owned(),
             Some(K::About) => crate::tr!("modal", "about"),
             Some(K::Shortcuts) => crate::tr!("modal", "keyboard-shortcuts"),
@@ -99,6 +99,7 @@ impl OpenCADStudio {
             Some(K::PointBlocks) => crate::t!("Create Blocks from COGO Points").into_owned(),
             Some(K::BlockDuplicate) => crate::t!("Point Blocks with Duplicate Point Numbers Found").into_owned(),
             Some(K::DuplicatePoint) => crate::t!("Duplicate Point Number").into_owned(),
+            Some(K::PointSettings) => crate::t!("Point Creation Settings").into_owned(),
             Some(K::PointGroup) => format!(
                 "{} - {}",
                 crate::t!("Point Group Properties"),
@@ -253,7 +254,7 @@ impl OpenCADStudio {
                 let state = self.dialogs.qselect.as_ref()?;
                 super::qselect_tool_content(
                     state,
-                    self.transparent_select.as_deref(),
+                    self.selection_ui.transparent_select.as_deref(),
                     self.set_target_row(state.target, state.result, &state.set_name),
                     ex,
                 )
@@ -362,7 +363,7 @@ impl OpenCADStudio {
                             texteditmode: self.prefs.texteditmode,
                             dimension_continue_mode: self.prefs.dimension_continue_mode,
                             qdim_snap_priority: self.prefs.quick_dimension_snap_priority,
-                            annotation_auto_scale: self.annotation_auto_scale,
+                            annotation_auto_scale: self.anno_scale.annotation_auto_scale,
                             polar_increment_deg: self.prefs.polar_increment_deg,
                             autosnap_magnet: self.prefs.autosnap_magnet,
                             show_viewcube: self.prefs.show_viewcube,
@@ -384,14 +385,14 @@ impl OpenCADStudio {
                         },
                         crate::ui::window::options::spacemouse::view(
                             self.prefs.spacemouse,
-                            self.spacemouse.status(),
+                            self.space_mouse.spacemouse.status(),
                             self.space_mouse.spacemouse_paused,
                             self.space_mouse.spacemouse_details,
                         ),
                         {
                             #[cfg(not(target_arch = "wasm32"))]
                             let page = crate::ui::window::options::graphics::view(
-                                self.graphics_prefs,
+                                self.gpu.graphics_prefs,
                                 crate::gpu_backend::active_gpu(),
                             );
                             #[cfg(target_arch = "wasm32")]
@@ -399,7 +400,7 @@ impl OpenCADStudio {
                             page
                         },
                         &self.snap_ui.snap_angle_input,
-                        &self.zoom_factor_input,
+                        &self.options_dialog.zoom_factor_input,
                         {
                             let header = self
                                 .tabs
@@ -453,7 +454,7 @@ impl OpenCADStudio {
                         self.prefs.double_click_block_attedit,
                         self.prefs.cursor_type,
                         self.prefs.crosshair_color,
-                        &self.crosshair_color_input,
+                        &self.options_dialog.crosshair_color_input,
                         self.prefs.snap_marker_color,
                         &self.snap_ui.snap_marker_color_input,
                         self.prefs.command_text_color,
@@ -803,6 +804,10 @@ impl OpenCADStudio {
             super::super::ModalKind::DuplicatePoint => {
                 let state = self.point_ui.point_tools.duplicate.as_ref()?;
                 sized_flow(ex, 400, 380, |flow| crate::ui::window::point_tools::view_duplicate(state, flow))
+            }
+            super::super::ModalKind::PointSettings => {
+                let state = self.point_ui.point_tools.settings.as_ref()?;
+                sized_flow(ex, 600, 660, |flow| crate::ui::window::point_settings::view(state, flow))
             }
             super::super::ModalKind::PointGroup => {
                 let state = self.point_ui.point_tools.point_group.as_ref()?;

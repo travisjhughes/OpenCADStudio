@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::command::SelectionGathering;
 use super::*;
 use crate::ui::window::alias_editor::AliasMsg;
 use crate::ui::window::options::OptionsMsg;
@@ -254,110 +256,6 @@ fn ensure_draw_order_table(
 }
 
 impl OpenCADStudio {
-    pub(crate) fn dispatch_view(&mut self, cmd: &str, i: usize) -> Option<Task<Message>> {
-        match cmd {
-
-            // ── Color Scheme / Theme selector ─────────────────────────────
-            cmd if cmd.eq_ignore_ascii_case("COLORSCHEME") => {
-                use crate::command::ValuePromptCommand;
-                let c = ValuePromptCommand::new(
-                    "COLORSCHEME",
-                    "COLORSCHEME  Enter theme name (or ? to list):",
-                );
-                self.command_line.push_output(&crate::tf!(
-                    "Available themes: {}",
-                    "DARK LIGHT DRACULA NORD SOLARIZED_LIGHT SOLARIZED_DARK \
-                     GRUVBOX_LIGHT GRUVBOX_DARK TOKYONIGHT TOKYONIGHTSTORM TOKYONIGHTLIGHT \
-                     KANAGAWAWAVE KANAGAWADRAGON KANAGAWALOTUS MOONFLY NIGHTFLY OXOCARBON FERRA \
-                     SYSTEM (follows the OS or browser color scheme)",
-                ));
-                self.command_line.push_info(&crate::tf!(
-                    "Current color scheme: <{}>",
-                    self.theme.ui_theme.name
-                ));
-                self.command_line.push_info(&c.prompt());
-                self.tabs[i].active_cmd = Some(Box::new(c));
-                return Some(Task::none());
-            }
-            cmd if cmd.to_ascii_uppercase().starts_with("COLORSCHEME ") => {
-                let sub = cmd.split_once(' ').map(|(_, r)| r.trim()).unwrap_or("");
-                let upper_sub = sub.to_ascii_uppercase();
-                if upper_sub.is_empty() {
-                    self.command_line.push_output(&crate::tf!(
-                        "Current color scheme: <{}>",
-                        self.theme.ui_theme.name
-                    ));
-                    return Some(Task::none());
-                }
-                if upper_sub == "LIST" || upper_sub == "?" {
-                    self.command_line.push_output(&crate::tf!("Available themes: {}",
-                        "DARK LIGHT DRACULA NORD SOLARIZED_LIGHT SOLARIZED_DARK \
-                         GRUVBOX_LIGHT GRUVBOX_DARK TOKYONIGHT TOKYONIGHTSTORM TOKYONIGHTLIGHT \
-                         KANAGAWAWAVE KANAGAWADRAGON KANAGAWALOTUS MOONFLY NIGHTFLY OXOCARBON FERRA \
-                         FUSION_BLACK FUSION_WHITE STUDIO_DARK \
-                         SYSTEM (follows the OS or browser color scheme)",
-                    ));
-                    return Some(Task::none());
-                }
-                if sub == "0" || sub == "1" {
-                    self.command_line.push_error(
-                        crate::t!("COLORSCHEME: 0 and 1 are COLORTHEME options. Enter a theme name (e.g. DARK, LIGHT, DRACULA) or use COLORTHEME.").as_ref(),
-                    );
-                    return Some(Task::none());
-                }
-                // SYSTEM keeps its own name in the saved config and resolves
-                // to a concrete Light/Dark theme at run time — the browser's
-                // prefers-color-scheme on the web, the Windows personalization
-                // setting natively. Re-running the command re-resolves; there
-                // is no live preference listener.
-                if upper_sub == "SYSTEM" {
-                    if self.theme.ui_theme.name == "Custom" {
-                        self.theme.saved_custom_palette = Some(self.theme.ui_theme.palette);
-                    }
-                    let resolved = crate::app::config::resolve_system_theme();
-                    let name = resolved.to_string();
-                    self.theme.ui_theme.name = "System".to_string();
-                    self.theme.ui_theme.palette =
-                        crate::app::config::UiThemePalette::from_iced(resolved.seed());
-                    self.theme.theme_color_inputs = self.theme.ui_theme.palette.hex_values();
-                    self.theme.active_theme = resolved;
-                    self.sync_model_space_theme(true);
-                    self.persist_settings_if_changed();
-                    self.command_line.push_output(
-                        crate::tf!("Color scheme set to 'System' (currently {name}).").as_ref(),
-                    );
-                    return Some(Task::none());
-                }
-                let theme = crate::app::config::parse_theme_name(sub);
-                if let Some(t) = theme {
-                    if self.theme.ui_theme.name == "Custom" {
-                        self.theme.saved_custom_palette = Some(self.theme.ui_theme.palette);
-                    }
-                    let name = t.to_string();
-                    self.theme.ui_theme.name = t.to_string();
-                    self.theme.ui_theme.palette = crate::app::config::UiThemePalette::from_iced(t.seed());
-                    self.theme.theme_color_inputs = self.theme.ui_theme.palette.hex_values();
-                    self.theme.active_theme = t.clone();
-                    self.sync_model_space_theme(true);
-                    self.persist_settings_if_changed();
-                    self.command_line
-                        .push_output(crate::tf!("Color scheme set to '{name}'.").as_ref());
-                    return Some(Task::none());
-                } else {
-                    self.command_line.push_error(
-                        crate::tf!(
-                            "COLORSCHEME: unknown theme '{}'. Type COLORSCHEME LIST for options.",
-                            sub
-                        )
-                        .as_ref(),
-                    );
-                    return Some(Task::none());
-                }
-            }
-
-            _ => return None,
-        }
-    }
 
     /// Replace the current layout's user viewports with `rects`
     /// (`cx, cz, width, height`), returning how many were created.
@@ -653,28 +551,6 @@ impl CadCommand for DrawOrderCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        matches!(
-            self.step,
-            DrawOrderStep::SelectObjects | DrawOrderStep::PickReference { .. }
-        )
-    }
-
-    fn on_selection_complete(
-        &mut self,
-        handles: Vec<document::Handle>,
-    ) -> crate::command::CmdResult {
-        if matches!(self.step, DrawOrderStep::PickReference { .. }) {
-            self.references = handles
-                .into_iter()
-                .filter(|handle| !self.selected.contains(handle))
-                .collect();
-        } else {
-            self.selected = handles;
-        }
-        crate::command::CmdResult::NeedPoint
-    }
-
     fn on_enter(&mut self) -> crate::command::CmdResult {
         match self.step {
             DrawOrderStep::SelectObjects => {
@@ -777,6 +653,37 @@ impl CadCommand for DrawOrderCommand {
         crate::command::CmdResult::NeedPoint
     }
     fn on_point(&mut self, _pt: glam::DVec3) -> crate::command::CmdResult {
+        crate::command::CmdResult::NeedPoint
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DrawOrderCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(
+            self.step,
+            DrawOrderStep::SelectObjects | DrawOrderStep::PickReference { .. }
+        )
+    }
+    fn on_selection_complete(
+        &mut self,
+        handles: Vec<document::Handle>,
+    ) -> crate::command::CmdResult {
+        if matches!(self.step, DrawOrderStep::PickReference { .. }) {
+            self.references = handles
+                .into_iter()
+                .filter(|handle| !self.selected.contains(handle))
+                .collect();
+        } else {
+            self.selected = handles;
+        }
         crate::command::CmdResult::NeedPoint
     }
 }
@@ -1377,7 +1284,7 @@ fn start_alignspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     let command = AlignSpacePointsCommand::model();
     app.command_line.push_info(&command.prompt());
     app.tabs[i].active_cmd = Some(Box::new(command));
-    app.alignspace_pending = Some((viewport, Vec::new()));
+    app.pending.alignspace_pending = Some((viewport, Vec::new()));
     if app.tabs[i].scene.session.active_viewport != Some(viewport) {
         app.viewport_switch_keeps_command = true;
         return Some(Task::done(Message::Space(SpaceMsg::EnterViewport(viewport))));
@@ -1420,7 +1327,7 @@ fn start_vpmax(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
             .push_error(crate::t!("VPMAX: switch to a paper layout first.").as_ref());
         return Some(Task::none());
     }
-    if app.vpmax_state.is_some() {
+    if app.layout_ui.vpmax_state.is_some() {
         app.command_line
             .push_error(crate::t!("VPMAX: a viewport is already maximized.").as_ref());
         return Some(Task::none());
@@ -1470,7 +1377,7 @@ fn start_vpmax(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
     }
     app.tabs[i].scene.session.active_viewport = Some(handle);
     app.tabs[i].scene.epochs.camera_generation += 1;
-    app.vpmax_state = Some(saved);
+    app.layout_ui.vpmax_state = Some(saved);
     app.command_line.push_output(
         crate::tf!(
             "VPMAX: viewport maximized to {uw:.1}×{uh:.1} at scale {}.",
@@ -1487,7 +1394,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_vpmin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    let Some(saved) = app.vpmax_state.clone() else {
+    let Some(saved) = app.layout_ui.vpmax_state.clone() else {
         app.command_line
             .push_error(crate::t!("VPMIN: no viewport is maximized.").as_ref());
         return Some(Task::none());
@@ -1505,7 +1412,7 @@ fn start_vpmin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
     let Some(document::EntityType::Viewport(vp)) =
         app.tabs[i].scene.session.document.get_entity_mut(saved.handle)
     else {
-        app.vpmax_state = None;
+        app.layout_ui.vpmax_state = None;
         app.command_line
             .push_error(crate::t!("VPMIN: the maximized viewport is gone.").as_ref());
         return Some(Task::none());
@@ -1516,7 +1423,7 @@ fn start_vpmin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
     vp.view_height = saved.view_height;
     app.tabs[i].scene.session.active_viewport = saved.active_viewport;
     app.tabs[i].scene.epochs.camera_generation += 1;
-    app.vpmax_state = None;
+    app.layout_ui.vpmax_state = None;
     app.tabs[i].dirty = true;
     app.command_line.push_output(
         crate::tf!(
@@ -1620,7 +1527,7 @@ fn start_texttofront(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         return Some(Task::none());
     }
     app.tabs[i].scene.replace_selection(handles);
-    return app.dispatch_view(
+    return app.dispatch_families(
         if to_front {
             "DRAWORDER FRONT"
         } else {
@@ -2166,7 +2073,7 @@ fn start_alignspace_model_args(app: &mut OpenCADStudio, command_text: &str, i: u
         .chunks_exact(3)
         .map(|p| glam::DVec2::new(p[0], p[1]))
         .collect();
-    let Some((viewport, model)) = app.alignspace_pending.take() else {
+    let Some((viewport, model)) = app.pending.alignspace_pending.take() else {
         return Some(Task::none());
     };
     if cmd.starts_with("ALIGNSPACE_MODEL ") {
@@ -2174,7 +2081,7 @@ fn start_alignspace_model_args(app: &mut OpenCADStudio, command_text: &str, i: u
         let command = AlignSpacePointsCommand::paper(points.len());
         app.command_line.push_info(&command.prompt());
         app.tabs[i].active_cmd = Some(Box::new(command));
-        app.alignspace_pending = Some((viewport, points));
+        app.pending.alignspace_pending = Some((viewport, points));
         app.viewport_switch_keeps_command = true;
         return Some(Task::done(Message::Space(SpaceMsg::ExitViewport)));
     }
@@ -2205,7 +2112,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 });
 
 fn start_chspace_target_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
-    let Some(handles) = app.chspace_pending.take() else {
+    let Some(handles) = app.pending.chspace_pending.take() else {
         return Some(Task::none());
     };
     let scene = &app.tabs[i].scene;
@@ -2346,7 +2253,7 @@ fn start_chspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
         && app.tabs[i].scene.viewport_list().len() > 1
     {
         use crate::command::ValuePromptCommand;
-        app.chspace_pending = Some(handles);
+        app.pending.chspace_pending = Some(handles);
         let c = ValuePromptCommand::new(
             "CHSPACE_TARGET",
             "CHSPACE  Set the TARGET viewport active and press ENTER to continue:",
@@ -2601,7 +2508,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// matching VPORTS configuration so the Model/paper handling stays in
 /// one place.
 fn start_horizontal(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_view("VPORTS 2H", i);
+    return app.dispatch_families("VPORTS 2H", i);
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2610,7 +2517,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_vertical(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_view("VPORTS 2V", i);
+    return app.dispatch_families("VPORTS 2V", i);
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2619,7 +2526,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_vpjoin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_view("VPORTS SINGLE", i);
+    return app.dispatch_families("VPORTS SINGLE", i);
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2628,7 +2535,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_cascade(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_view("VPORTS 4", i);
+    return app.dispatch_families("VPORTS 4", i);
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2799,7 +2706,7 @@ fn start_vports_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         // Bare VPORTS → ask for the configuration interactively;
         // the next command-line entry supplies it.
         if sub.is_empty() {
-            app.awaiting_vports = true;
+            app.pending.awaiting_vports = true;
             app.command_line.push_info(
                 crate::t!("VPORTS  Configuration [SIngle/2H/2V/4]:").as_ref(),
             );
@@ -2975,6 +2882,116 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "-VPORTS ",
     start: start_vports_args,
+});
+
+/// ── Color Scheme / Theme selector ─────────────────────────────
+fn start_colorscheme_prompt(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
+    use crate::command::ValuePromptCommand;
+    let c = ValuePromptCommand::new(
+        "COLORSCHEME",
+        "COLORSCHEME  Enter theme name (or ? to list):",
+    );
+    app.command_line.push_output(&crate::tf!(
+        "Available themes: {}",
+        "DARK LIGHT DRACULA NORD SOLARIZED_LIGHT SOLARIZED_DARK \
+         GRUVBOX_LIGHT GRUVBOX_DARK TOKYONIGHT TOKYONIGHTSTORM TOKYONIGHTLIGHT \
+         KANAGAWAWAVE KANAGAWADRAGON KANAGAWALOTUS MOONFLY NIGHTFLY OXOCARBON FERRA \
+         SYSTEM (follows the OS or browser color scheme)",
+    ));
+    app.command_line.push_info(&crate::tf!(
+        "Current color scheme: <{}>",
+        app.theme.ui_theme.name
+    ));
+    app.command_line.push_info(&c.prompt());
+    app.tabs[i].active_cmd = Some(Box::new(c));
+    return Some(Task::none());
+}
+
+inventory::submit!(crate::app::commands::AppCommandMatch {
+    matches: |cmd| cmd.eq_ignore_ascii_case("COLORSCHEME"),
+    start: start_colorscheme_prompt,
+});
+
+fn start_colorscheme_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let cmd = command_text;
+    let sub = cmd.split_once(' ').map(|(_, r)| r.trim()).unwrap_or("");
+    let upper_sub = sub.to_ascii_uppercase();
+    if upper_sub.is_empty() {
+        app.command_line.push_output(&crate::tf!(
+            "Current color scheme: <{}>",
+            app.theme.ui_theme.name
+        ));
+        return Some(Task::none());
+    }
+    if upper_sub == "LIST" || upper_sub == "?" {
+        app.command_line.push_output(&crate::tf!("Available themes: {}",
+            "DARK LIGHT DRACULA NORD SOLARIZED_LIGHT SOLARIZED_DARK \
+             GRUVBOX_LIGHT GRUVBOX_DARK TOKYONIGHT TOKYONIGHTSTORM TOKYONIGHTLIGHT \
+             KANAGAWAWAVE KANAGAWADRAGON KANAGAWALOTUS MOONFLY NIGHTFLY OXOCARBON FERRA \
+             FUSION_BLACK FUSION_WHITE STUDIO_DARK \
+             SYSTEM (follows the OS or browser color scheme)",
+        ));
+        return Some(Task::none());
+    }
+    if sub == "0" || sub == "1" {
+        app.command_line.push_error(
+            crate::t!("COLORSCHEME: 0 and 1 are COLORTHEME options. Enter a theme name (e.g. DARK, LIGHT, DRACULA) or use COLORTHEME.").as_ref(),
+        );
+        return Some(Task::none());
+    }
+    // SYSTEM keeps its own name in the saved config and resolves
+    // to a concrete Light/Dark theme at run time — the browser's
+    // prefers-color-scheme on the web, the Windows personalization
+    // setting natively. Re-running the command re-resolves; there
+    // is no live preference listener.
+    if upper_sub == "SYSTEM" {
+        if app.theme.ui_theme.name == "Custom" {
+            app.theme.saved_custom_palette = Some(app.theme.ui_theme.palette);
+        }
+        let resolved = crate::app::config::resolve_system_theme();
+        let name = resolved.to_string();
+        app.theme.ui_theme.name = "System".to_string();
+        app.theme.ui_theme.palette =
+            crate::app::config::UiThemePalette::from_iced(resolved.seed());
+        app.theme.theme_color_inputs = app.theme.ui_theme.palette.hex_values();
+        app.theme.active_theme = resolved;
+        app.sync_model_space_theme(true);
+        app.persist_settings_if_changed();
+        app.command_line.push_output(
+            crate::tf!("Color scheme set to 'System' (currently {name}).").as_ref(),
+        );
+        return Some(Task::none());
+    }
+    let theme = crate::app::config::parse_theme_name(sub);
+    if let Some(t) = theme {
+        if app.theme.ui_theme.name == "Custom" {
+            app.theme.saved_custom_palette = Some(app.theme.ui_theme.palette);
+        }
+        let name = t.to_string();
+        app.theme.ui_theme.name = t.to_string();
+        app.theme.ui_theme.palette = crate::app::config::UiThemePalette::from_iced(t.seed());
+        app.theme.theme_color_inputs = app.theme.ui_theme.palette.hex_values();
+        app.theme.active_theme = t.clone();
+        app.sync_model_space_theme(true);
+        app.persist_settings_if_changed();
+        app.command_line
+            .push_output(crate::tf!("Color scheme set to '{name}'.").as_ref());
+        return Some(Task::none());
+    } else {
+        app.command_line.push_error(
+            crate::tf!(
+                "COLORSCHEME: unknown theme '{}'. Type COLORSCHEME LIST for options.",
+                sub
+            )
+            .as_ref(),
+        );
+        return Some(Task::none());
+    }
+}
+
+inventory::submit!(crate::app::commands::AppCommandMatch {
+    matches: |cmd| cmd.to_ascii_uppercase().starts_with("COLORSCHEME "),
+    start: start_colorscheme_args,
 });
 
 #[cfg(test)]
@@ -4353,7 +4370,7 @@ mod tests {
             .active_cmd
             .as_ref()
             .is_some_and(
-                |command| command.name() == "DRAWORDER" && command.is_selection_gathering()
+                |command| command.name() == "DRAWORDER" && command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())
             ));
     }
 }

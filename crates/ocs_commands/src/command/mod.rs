@@ -1037,14 +1037,6 @@ impl CadCommand for FromPointCommand {
         }
     }
 
-    fn resolved_anchor(&self) -> Option<DVec3> {
-        self.base
-    }
-
-    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
-        Some(self.previous_point)
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         CmdResult::Cancel
     }
@@ -1070,6 +1062,19 @@ impl CadCommand for FromPointCommand {
         guide.dash_from_start = true;
         guide.set_fixed_screen_width(1.5);
         vec![guide]
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for FromPointCommand {
+    fn resolved_anchor(&self) -> Option<DVec3> {
+        self.base
+    }
+    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
+        Some(self.previous_point)
     }
 }
 
@@ -1167,16 +1172,22 @@ impl CadCommand for PointFilterCommand {
         CmdResult::ReturnPoint(self.plane.to_world(local))
     }
 
-    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
-        Some(self.previous_point)
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         CmdResult::Cancel
     }
 
     fn on_escape(&mut self) -> CmdResult {
         CmdResult::Cancel
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for PointFilterCommand {
+    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
+        Some(self.previous_point)
     }
 }
 
@@ -1282,14 +1293,6 @@ impl CadCommand for TrackingCommand {
         CmdResult::NeedPoint
     }
 
-    fn resolved_anchor(&self) -> Option<DVec3> {
-        self.last
-    }
-
-    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
-        Some(self.previous_point)
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         match self.last {
             Some(pt) => CmdResult::ReturnPoint(pt),
@@ -1317,6 +1320,19 @@ impl CadCommand for TrackingCommand {
         guide.dash_from_start = true;
         guide.set_fixed_screen_width(1.5);
         vec![guide]
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for TrackingCommand {
+    fn resolved_anchor(&self) -> Option<DVec3> {
+        self.last
+    }
+    fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
+        Some(self.previous_point)
     }
 }
 
@@ -1388,17 +1404,6 @@ impl CadCommand for SelectThenKeywordCommand {
         !self.gathering
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.gathering
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        // The normal selection system has set the scene selection; remember the
-        // set so Enter knows whether anything was picked, and keep gathering.
-        self.selected = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         if self.gathering {
             if self.selected.is_empty() {
@@ -1455,6 +1460,26 @@ impl CadCommand for SelectThenKeywordCommand {
     fn on_point(&mut self, _pt: DVec3) -> CmdResult {
         CmdResult::NeedPoint
     }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for SelectThenKeywordCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.gathering
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        // The normal selection system has set the scene selection; remember the
+        // set so Enter knows whether anything was picked, and keep gathering.
+        self.selected = handles;
+        CmdResult::NeedPoint
+    }
 }
 
 /// Generic interactive front-end for a single-value command that operates on
@@ -1502,15 +1527,6 @@ impl CadCommand for SelectThenValueCommand {
         !self.gathering
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.gathering
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.selected = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         if self.gathering {
             return None;
@@ -1536,6 +1552,24 @@ impl CadCommand for SelectThenValueCommand {
         }
         // Value step, nothing typed: the no-argument form (optional value).
         CmdResult::Dispatch(format!("{} ", self.name))
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for SelectThenValueCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.gathering
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.selected = handles;
+        CmdResult::NeedPoint
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1621,15 +1655,6 @@ impl CadCommand for TCountCommand {
         !self.gathering
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.gathering
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.selected = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         if self.gathering {
             return None;
@@ -1700,6 +1725,24 @@ impl CadCommand for TCountCommand {
 
             TCountStep::Placement => self.dispatch("O"),
         }
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for TCountCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.gathering
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.selected = handles;
+        CmdResult::NeedPoint
     }
 }
 // ── Result token ──────────────────────────────────────────────────────────
@@ -2101,7 +2144,7 @@ pub fn step_signature(command: &dyn CadCommand) -> (String, Vec<String>) {
 /// "Point or option keyword required." where it offers keywords and
 /// "Invalid point." where it does not.
 pub fn point_rejection_line(command: &dyn CadCommand) -> String {
-    command.point_rejection().unwrap_or_else(|| {
+    command.point_step_details().map_or(None, |cap| cap.point_rejection()).unwrap_or_else(|| {
         if command.options().is_empty() {
             crate::t!("Invalid point.").into_owned()
         } else {
@@ -2198,11 +2241,11 @@ pub struct SelectionPath {
 }
 
 pub trait CadCommand: Send {
-    /// The table cell this command edits (table, row, column): Tab and
-    /// Shift+Tab move its editor to the next or previous cell.
-    fn table_cell(&self) -> Option<(Handle, usize, usize)> {
+    /// What a command shows in the host's panels while it runs: the table cell it edits, the surface list, Quick Calc's pick step, the picked faces and the area preview.
+    fn host_display(&self) -> Option<&dyn HostDisplay> {
         None
     }
+
     /// Whether what a command commits keeps its own style or layer instead of the current ones.
     fn commit_preferences(&self) -> Option<&dyn CommitPreferences> {
         None
@@ -2218,11 +2261,6 @@ pub trait CadCommand: Send {
     fn has_first_point(&self) -> bool {
         false
     }
-    /// The surfaces the command asks to pick from in the surface list
-    /// window (its answer comes back as the typed name).
-    fn surface_list(&self) -> Option<(Vec<String>, usize)> {
-        None
-    }
     /// Short name shown in the command line prompt, e.g. `"LINE"`.
     #[allow(dead_code)]
     fn name(&self) -> &'static str;
@@ -2237,23 +2275,14 @@ pub trait CadCommand: Send {
         Vec::new()
     }
 
-    /// Live search: called on each keystroke in the command line while the
-    /// command is active. Return true if the input updated internal filter
-    /// and the UI should refresh (prompt/options). Used for INSERT/MINSERT
-    /// incremental block name search without requiring Enter. Performance
-    /// critical — implementations must use precomputed caches and partial
-    /// sorting.
-    fn on_live_input(&mut self, _input: &str) -> bool {
-        false
+    /// A command that searches or suggests as the command line is typed into: the live filter and its suggestions.
+    fn command_line_assist(&self) -> Option<&dyn CommandLineAssist> {
+        None
     }
 
-    /// Context-sensitive autocomplete entries for the command line while this
-    /// command is active. Unlike normal command-name completion these entries
-    /// may be drawing data such as layer, block or style names.
-    ///
-    /// Commands that do not provide contextual completion leave this empty.
-    fn text_suggestions(&self, _input: &str) -> Vec<CommandSuggestion> {
-        Vec::new()
+    /// [`Self::command_line_assist`], for the steps that change the command.
+    fn command_line_assist_mut(&mut self) -> Option<&mut dyn CommandLineAssist> {
+        None
     }
 
     /// Push the active coordinate frame in full precision. Geometry commands
@@ -2261,15 +2290,10 @@ pub trait CadCommand: Send {
     /// for local deltas, angles and transformation axes.
     fn set_working_plane(&mut self, _plane: WorkingPlane) {}
 
-    /// Push the live Ctrl-key state into the command before each preview/commit
-    /// dispatch. Commands that offer a Ctrl toggle (e.g. arc-direction flip on
-    /// `ARC_CONT`) store it; most commands ignore it. Default no-op.
-    fn set_ctrl(&mut self, _ctrl: bool) {}
-
-    /// Push the live Shift-key state into the command before each dispatch.
-    /// TRIM/EXTEND use it for the shift-select swap (Shift+click extends
-    /// during TRIM and trims during EXTEND, #336). Default no-op.
-    fn set_shift(&mut self, _shift: bool) {}
+    /// A command that reads the held Ctrl and Shift keys: their state before each dispatch.
+    fn modifier_keys_mut(&mut self) -> Option<&mut dyn ModifierKeys> {
+        None
+    }
 
     /// STRETCH: points and objects taken out of the stretch, and the snap wires of the original geometry.
     fn stretch_edit(&self) -> Option<&dyn StretchEdit> {
@@ -2368,12 +2392,6 @@ pub trait CadCommand: Send {
         None
     }
 
-    /// A solid edit's solid and the face picks made so far: the picked
-    /// faces stay outlined until the command ends.
-    fn picked_faces(&self) -> Option<(Handle, &[FacePick])> {
-        None
-    }
-
     /// PRESSPULL: the face or region pulled, the deferred hover and the result of an apply.
     fn presspull(&self) -> Option<&dyn Presspull> {
         None
@@ -2460,11 +2478,6 @@ pub trait CadCommand: Send {
         None
     }
 
-    /// The step a QuickCalc pick is on (1-based), for the pallet's banner.
-    fn quick_calc_step(&self) -> Option<u8> {
-        None
-    }
-
     /// Previews beyond the rubber band: wires kept between steps, entities drawn as they would commit, and handles hidden meanwhile.
     fn preview_extras(&self) -> Option<&dyn PreviewExtras> {
         None
@@ -2502,9 +2515,15 @@ pub trait CadCommand: Send {
         None
     }
 
-    /// The view's world units per screen pixel, given before the preview
-    /// wires are asked for, for markers drawn at a fixed screen size.
-    fn set_world_per_pixel(&mut self, _world_per_pixel: f64) {}
+    /// A command built from the pointer's path: every move it receives, and the view scale its fixed-size markers need.
+    fn pointer_path(&self) -> Option<&dyn PointerPath> {
+        None
+    }
+
+    /// [`Self::pointer_path`], for the steps that change the command.
+    fn pointer_path_mut(&mut self) -> Option<&mut dyn PointerPath> {
+        None
+    }
 
     /// Called on every mouse-move; return all preview wires to show (object ghosts + rubber-band).
     /// Default: forwards to `on_mouse_move` for backwards compatibility.
@@ -2564,11 +2583,8 @@ pub trait CadCommand: Send {
         false
     }
 
-    /// The line this point prompt prints for input it cannot use: text it
-    /// cannot read, or a typed object snap that found nothing there (measured:
-    /// both print the prompt's own message). `None` is the plain point
-    /// prompt's message, see [`point_rejection_line`].
-    fn point_rejection(&self) -> Option<String> {
+    /// How a point step treats its input beyond the point itself: raw (unsnapped) points, why it refuses one, the anchor it resolved and the last point a cancelled modifier restores.
+    fn point_step_details(&self) -> Option<&dyn PointStepDetails> {
         None
     }
 
@@ -2611,8 +2627,14 @@ pub trait CadCommand: Send {
         None
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        false
+    /// A command that gathers a selection set and is handed it when the selection completes.
+    fn selection_gathering(&self) -> Option<&dyn SelectionGathering> {
+        None
+    }
+
+    /// [`Self::selection_gathering`], for the steps that change the command.
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn SelectionGathering> {
+        None
     }
 
     /// Block Editor markers a selection step picks among (parameters, actions).
@@ -2625,26 +2647,13 @@ pub trait CadCommand: Send {
         None
     }
 
-    /// Called after a selection action completes while `is_selection_gathering` is true.
-    /// `handles` is the full set of currently selected entities.
-    /// Return `Relaunch` to fire the pending command, or `NeedPoint` to keep gathering.
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::Cancel
+    /// A command that takes the selected objects themselves once a selection completes, and whether repeated viewport picks may be gathered for it.
+    fn selection_entities(&self) -> Option<&dyn SelectionEntities> {
+        None
     }
 
-    fn needs_selection_entities(&self) -> bool {
-        false
-    }
-    fn inject_selection_entities(&mut self, _entities: Vec<SelectionEntity>) {}
-
-    /// The host can gather repeated viewport picks and deliver the ordered set
-    /// when the command needs it. Single-pick and custom stages still receive
-    /// each completed selection.
-    fn can_defer_viewport_selection(&self) -> bool {
-        false
-    }
-
-    fn area_preview_regions(&self) -> Option<Vec<AreaPreviewRegion>> {
+    /// [`Self::selection_entities`], for the steps that change the command.
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn SelectionEntities> {
         None
     }
 
@@ -2656,27 +2665,6 @@ pub trait CadCommand: Send {
     /// [`Self::hatch_panel`], for the steps that change the command.
     fn hatch_panel_mut(&mut self) -> Option<&mut dyn HatchPanel> {
         None
-    }
-
-    /// The step takes the bare cursor position: an internal point picked
-    /// inside an area (HATCH, BOUNDARY). Object snap, tracking and the
-    /// Ortho/Polar lock would move the pick onto a nearby edge and select the
-    /// neighbouring area, so the host skips them all for this step. Default
-    /// `false`. (#2009)
-    fn wants_raw_point(&self) -> bool {
-        false
-    }
-
-    /// The command builds its result from the pointer's *path*, not from
-    /// where the pointer is now: every move it receives appends to a stroke.
-    ///
-    /// The host coalesces pointer moves — a position the cursor has already
-    /// left is dropped rather than answered, because the answer would be
-    /// overwritten before any frame showed it. That reasoning fails here: a
-    /// dropped move is a vertex the drawing never gets, so SKETCH and
-    /// freehand REVCLOUD take every one. Default `false`.
-    fn samples_motion(&self) -> bool {
-        false
     }
 
     /// XATTACH: the reference it attaches and its placement preview.
@@ -2742,6 +2730,41 @@ pub trait CadCommand: Send {
         None
     }
 
+    /// A command handed the picked object (and the drawing it was picked in) before or after its entity pick.
+    fn pick_injection(&self) -> Option<&dyn PickInjection> {
+        None
+    }
+
+    /// [`Self::pick_injection`], for the steps that change the command.
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn PickInjection> {
+        None
+    }
+
+    /// Dynamic input: what the boxes beside the cursor ask for and show at this step.
+    fn dynamic_input(&self) -> Option<&dyn DynamicInput> {
+        None
+    }
+
+}
+
+/// How a point step treats its input beyond the point itself: raw (unsnapped) points, why it refuses one, the anchor it resolved and the last point a cancelled modifier restores.
+/// A command without it answers `None` from [`CadCommand::point_step_details`].
+pub trait PointStepDetails {
+    /// The line this point prompt prints for input it cannot use: text it
+    /// cannot read, or a typed object snap that found nothing there (measured:
+    /// both print the prompt's own message). `None` is the plain point
+    /// prompt's message, see [`point_rejection_line`].
+    fn point_rejection(&self) -> Option<String> {
+        None
+    }
+    /// The step takes the bare cursor position: an internal point picked
+    /// inside an area (HATCH, BOUNDARY). Object snap, tracking and the
+    /// Ortho/Polar lock would move the pick onto a nearby edge and select the
+    /// neighbouring area, so the host skips them all for this step. Default
+    /// `false`. (#2009)
+    fn wants_raw_point(&self) -> bool {
+        false
+    }
     /// The command's current anchor (rubber-band origin) after a commit, so the
     /// host can sync `last_point` when the command replaced the picked
     /// coordinate — e.g. LINE resolving a deferred tangent to the true tangent
@@ -2750,34 +2773,139 @@ pub trait CadCommand: Send {
     fn resolved_anchor(&self) -> Option<DVec3> {
         None
     }
-
     /// Last point to restore when a point modifier is cancelled; outer None
     /// leaves it unchanged, while Some(None) restores an unset last point.
     fn modifier_restore_point(&self) -> Option<Option<DVec3>> {
         None
     }
+}
 
+/// A command that gathers a selection set and is handed it when the selection completes.
+/// A command without it answers `None` from [`CadCommand::selection_gathering`].
+pub trait SelectionGathering {
+    fn is_selection_gathering(&self) -> bool {
+        false
+    }
+    /// Called after a selection action completes while `is_selection_gathering` is true.
+    /// `handles` is the full set of currently selected entities.
+    /// Return `Relaunch` to fire the pending command, or `NeedPoint` to keep gathering.
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::Cancel
+    }
+}
+
+/// A command handed the picked object (and the drawing it was picked in) before or after its entity pick.
+/// A command without it answers `None` from [`CadCommand::pick_injection`].
+pub trait PickInjection {
     /// When true, `update.rs` injects the picked entity before calling
     /// `on_entity_pick` (required when the pick handler reads injected state).
     fn inject_before_entity_pick(&self) -> bool {
         false
     }
-
     /// Called by update.rs to inject the cloned entity into commands
     /// that need to read/modify it (e.g. DIMTEDIT, MLEADEREDIT).
     /// Default: no-op.
     fn inject_picked_entity(&mut self, _entity: document::EntityType) {}
-
     /// Called right after [`Self::inject_picked_entity`] with the drawing the
     /// entity was picked in, for objects whose geometry lives elsewhere in
     /// it (a lot line's in its site). Default: no-op.
     fn inject_picked_from(&mut self, _document: &document::Document) {}
+}
 
-    /// Dynamic input: what the boxes beside the cursor ask for and show at this step.
-    fn dynamic_input(&self) -> Option<&dyn DynamicInput> {
+/// A command that takes the selected objects themselves once a selection completes, and whether repeated viewport picks may be gathered for it.
+/// A command without it answers `None` from [`CadCommand::selection_entities`].
+pub trait SelectionEntities {
+    fn needs_selection_entities(&self) -> bool {
+        false
+    }
+    fn inject_selection_entities(&mut self, _entities: Vec<SelectionEntity>) {}
+    /// The host can gather repeated viewport picks and deliver the ordered set
+    /// when the command needs it. Single-pick and custom stages still receive
+    /// each completed selection.
+    fn can_defer_viewport_selection(&self) -> bool {
+        false
+    }
+}
+
+/// A command that reads the held Ctrl and Shift keys: their state before each dispatch.
+/// A command without it answers `None` from [`CadCommand::modifier_keys`].
+pub trait ModifierKeys {
+    /// Push the live Ctrl-key state into the command before each preview/commit
+    /// dispatch. Commands that offer a Ctrl toggle (e.g. arc-direction flip on
+    /// `ARC_CONT`) store it; most commands ignore it. Default no-op.
+    fn set_ctrl(&mut self, _ctrl: bool) {}
+    /// Push the live Shift-key state into the command before each dispatch.
+    /// TRIM/EXTEND use it for the shift-select swap (Shift+click extends
+    /// during TRIM and trims during EXTEND, #336). Default no-op.
+    fn set_shift(&mut self, _shift: bool) {}
+}
+
+/// A command built from the pointer's path: every move it receives, and the view scale its fixed-size markers need.
+/// A command without it answers `None` from [`CadCommand::pointer_path`].
+pub trait PointerPath {
+    /// The view's world units per screen pixel, given before the preview
+    /// wires are asked for, for markers drawn at a fixed screen size.
+    fn set_world_per_pixel(&mut self, _world_per_pixel: f64) {}
+    /// The command builds its result from the pointer's *path*, not from
+    /// where the pointer is now: every move it receives appends to a stroke.
+    ///
+    /// The host coalesces pointer moves — a position the cursor has already
+    /// left is dropped rather than answered, because the answer would be
+    /// overwritten before any frame showed it. That reasoning fails here: a
+    /// dropped move is a vertex the drawing never gets, so SKETCH and
+    /// freehand REVCLOUD take every one. Default `false`.
+    fn samples_motion(&self) -> bool {
+        false
+    }
+}
+
+/// What a command shows in the host's panels while it runs: the table cell it edits, the surface list, Quick Calc's pick step, the picked faces and the area preview.
+/// A command without it answers `None` from [`CadCommand::host_display`].
+pub trait HostDisplay {
+    /// The table cell this command edits (table, row, column): Tab and
+    /// Shift+Tab move its editor to the next or previous cell.
+    fn table_cell(&self) -> Option<(Handle, usize, usize)> {
         None
     }
+    /// The surfaces the command asks to pick from in the surface list
+    /// window (its answer comes back as the typed name).
+    fn surface_list(&self) -> Option<(Vec<String>, usize)> {
+        None
+    }
+    /// A solid edit's solid and the face picks made so far: the picked
+    /// faces stay outlined until the command ends.
+    fn picked_faces(&self) -> Option<(Handle, &[FacePick])> {
+        None
+    }
+    /// The step a QuickCalc pick is on (1-based), for the pallet's banner.
+    fn quick_calc_step(&self) -> Option<u8> {
+        None
+    }
+    fn area_preview_regions(&self) -> Option<Vec<AreaPreviewRegion>> {
+        None
+    }
+}
 
+/// A command that searches or suggests as the command line is typed into: the live filter and its suggestions.
+/// A command without it answers `None` from [`CadCommand::command_line_assist`].
+pub trait CommandLineAssist {
+    /// Live search: called on each keystroke in the command line while the
+    /// command is active. Return true if the input updated internal filter
+    /// and the UI should refresh (prompt/options). Used for INSERT/MINSERT
+    /// incremental block name search without requiring Enter. Performance
+    /// critical — implementations must use precomputed caches and partial
+    /// sorting.
+    fn on_live_input(&mut self, _input: &str) -> bool {
+        false
+    }
+    /// Context-sensitive autocomplete entries for the command line while this
+    /// command is active. Unlike normal command-name completion these entries
+    /// may be drawing data such as layer, block or style names.
+    ///
+    /// Commands that do not provide contextual completion leave this empty.
+    fn text_suggestions(&self, _input: &str) -> Vec<CommandSuggestion> {
+        Vec::new()
+    }
 }
 
 /// Previews beyond the rubber band: wires kept between steps, entities drawn as they would commit, and handles hidden meanwhile.

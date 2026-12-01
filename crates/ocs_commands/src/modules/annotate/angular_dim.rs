@@ -354,11 +354,6 @@ impl CadCommand for AngularDimensionCommand {
         "DIMANGULAR"
     }
 
-    /// A dimension's point prompts refuse unusable input this way (measured).
-    fn point_rejection(&self) -> Option<String> {
-        Some(t!("Invalid point input.").into_owned())
-    }
-
     fn prompt(&self) -> String {
         if self.awaiting_quadrant {
             return t!("DIMANGULAR  Specify quadrant:").into_owned();
@@ -614,14 +609,6 @@ impl CadCommand for AngularDimensionCommand {
         self.selecting_object
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             if matches!(self.step, Step::Vertex) {
@@ -821,6 +808,34 @@ impl CadCommand for AngularDimensionCommand {
 
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for AngularDimensionCommand {
+    /// A dimension's point prompts refuse unusable input this way (measured).
+    fn point_rejection(&self) -> Option<String> {
+        Some(t!("Invalid point input.").into_owned())
+    }
+}
+
+impl crate::command::PickInjection for AngularDimensionCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
     }
 }
 

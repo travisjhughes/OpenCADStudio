@@ -337,23 +337,6 @@ impl CadCommand for AreaCommand {
         Some(CmdResult::NeedPoint)
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.objects_gathering
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.selected_entities = entities;
-        self.selection_preview = self.selection_measurement().map(|(value, _)| value);
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-
     fn set_working_plane(&mut self, plane: WorkingPlane) {
         self.plane = plane;
     }
@@ -425,6 +408,59 @@ impl CadCommand for AreaCommand {
         ))
     }
 
+    fn live_readout(&self) -> Option<&dyn crate::command::MeasurementReadout> {
+        Some(self)
+    }
+
+    fn selection_options(&self) -> Option<&dyn crate::command::SelectionOptions> {
+        Some(self)
+    }
+
+    fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
+        Some(self)
+    }
+
+    fn host_display(&self) -> Option<&dyn crate::command::HostDisplay> {
+        Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for AreaCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.objects_gathering
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::SelectionEntities for AreaCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.selected_entities = entities;
+        self.selection_preview = self.selection_measurement().map(|(value, _)| value);
+    }
+}
+
+impl crate::command::HostDisplay for AreaCommand {
     fn area_preview_regions(&self) -> Option<Vec<AreaPreviewRegion>> {
         let mut regions = self.preview_regions.clone();
         if self.objects_gathering {
@@ -448,18 +484,6 @@ impl CadCommand for AreaCommand {
             });
         }
         Some(regions)
-    }
-
-    fn live_readout(&self) -> Option<&dyn crate::command::MeasurementReadout> {
-        Some(self)
-    }
-
-    fn selection_options(&self) -> Option<&dyn crate::command::SelectionOptions> {
-        Some(self)
-    }
-
-    fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
-        Some(self)
     }
 }
 
@@ -552,9 +576,9 @@ mod measurement_tests {
             entity: EntityType::Circle(document::Circle::from_coords(0.0, 0.0, 0.0, radius)),
             surface_area: None,
         };
-        command.inject_selection_entities(vec![circle(2.0)]);
+        command.selection_entities_mut().map(|c| c.inject_selection_entities(vec![circle(2.0)]));
         let first = command.live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO)).unwrap();
-        command.inject_selection_entities(vec![circle(3.0)]);
+        command.selection_entities_mut().map(|c| c.inject_selection_entities(vec![circle(3.0)]));
         let preview = command.live_readout().and_then(|c| c.measurement_readout(DVec3::X)).unwrap();
         assert_ne!(first, preview);
         let CmdResult::Measurement(result) = command.on_enter() else {
@@ -562,7 +586,7 @@ mod measurement_tests {
         };
         assert_eq!(preview, result);
         command.on_text_input("OBJECTS");
-        command.inject_selection_entities(Vec::new());
+        command.selection_entities_mut().map(|c| c.inject_selection_entities(Vec::new()));
         assert!(command.live_readout().and_then(|c| c.measurement_readout(DVec3::ZERO)).is_none());
     }
 }

@@ -18,14 +18,9 @@ use crate::command::result::DocumentEdit;
 inventory::submit!(crate::modules::registry::VariableNames(|| vec!["AFLAGS", "ATTMODE0", "ATTMODE1", "ATTMODE2"]));
 
 impl OpenCADStudio {
-    pub(super) fn dispatch_attdef(&mut self, cmd: &str, _i: usize) -> Option<Task<Message>> {
-        match cmd {
-            _ => self.dispatch_aflags(cmd),
-        }
-    }
 
     /// AFLAGS: the session's attribute modes (0–63, default 16).
-    fn dispatch_aflags(&mut self, cmd: &str) -> Option<Task<Message>> {
+    pub(super) fn dispatch_aflags(&mut self, cmd: &str) -> Option<Task<Message>> {
         let rest = cmd.strip_prefix("SETVAR ").map(str::trim).unwrap_or(cmd);
         let mut parts = rest.splitn(2, char::is_whitespace);
         if !parts.next().unwrap_or("").eq_ignore_ascii_case("AFLAGS") {
@@ -464,6 +459,11 @@ fn start_attmode2(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Opt
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["ATTMODE2"],
     start: start_attmode2,
+});
+
+inventory::submit!(crate::app::commands::AppCommandFamily {
+    order: 250,
+    dispatch: |app, cmd, _i| app.dispatch_aflags(cmd),
 });
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ use crate::ui::messages::StatusBarMsg;
 use crate::ui::messages::PanelsMsg;
 use crate::ui::window::drawing_units::DrawingUnitsMsg;
 use crate::ui::messages::ModelExchangeMsg;
+use crate::ui::messages::{LandXmlData, LandXmlSurface};
 use crate::ui::messages::FileImportMsg;
 
 // The system variables answered here, for HELP, the `VAR` badge and
@@ -16,60 +17,6 @@ use crate::ui::messages::FileImportMsg;
 inventory::submit!(crate::modules::registry::VariableNames(|| vec!["FILETAB", "LAYOUTTAB"]));
 
 impl OpenCADStudio {
-    pub(super) fn dispatch_display(&mut self, cmd: &str, i: usize) -> Option<Task<Message>> {
-        match cmd {
-
-            // STEPOUT [AP203|AP214|AP242] — export the drawing's 3D objects
-            // to STEP, exact B-reps where they have one (AP214 by default).
-            cmd if ["STEPOUT", "EXPORTSTEP", "STPOUT"]
-                .contains(&cmd.split_whitespace().next().unwrap_or("")) =>
-            {
-                let keyword = cmd.split_whitespace().nth(1);
-                match keyword.map(crate::io::step::parse_schema) {
-                    None => self.step_schema = crate::io::step::Schema::Ap214,
-                    Some(Some(schema)) => self.step_schema = schema,
-                    Some(None) => {
-                        let error = format!(
-                            "unknown schema {} (AP203, AP214 or AP242)",
-                            keyword.unwrap_or("")
-                        );
-                        self.command_line
-                            .push_error(crate::tf!("STEPOUT: {error}").as_ref());
-                        return Some(Task::none());
-                    }
-                }
-                return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StepExport)));
-            }
-
-            cmd if cmd.eq_ignore_ascii_case("ANNOUPDATE ALL")
-                || cmd.eq_ignore_ascii_case("ANNOUPDATE A") =>
-            {
-                let handles: Vec<_> = self.tabs[i]
-                    .scene
-                    .session.document
-                    .entities()
-                    .filter(|entity| {
-                        crate::scene::annotative::is_annotative(
-                            &self.tabs[i].scene.session.document,
-                            entity,
-                        )
-                    })
-                    .map(|entity| entity.common().handle)
-                    .filter(|handle| !self.tabs[i].scene.is_layer_locked(*handle))
-                    .collect();
-                if handles.is_empty() {
-                    self.command_line.push_output(
-                        crate::t!("ANNOUPDATE: no annotative objects in this drawing.").as_ref(),
-                    );
-                    return Some(Task::none());
-                }
-                self.apply_annoupdate(i, handles);
-                return Some(Task::none());
-            }
-
-            _ => return None,
-        }
-    }
 
     /// DATALINK with a typed path: reads the file off the UI thread; the
     /// table's placement starts when the read ends
@@ -267,9 +214,10 @@ impl OpenCADStudio {
 
 impl OpenCADStudio {
     /// LANDXMLIMPORT: reads and parses the file off the UI thread; the
-    /// points are placed when the read ends ([`Self::finish_landxml_import`]).
+    /// points and surfaces are placed when the read ends
+    /// ([`Self::finish_landxml_import`]).
     pub(in crate::app) fn read_landxml(&mut self, i: usize, path: &str) -> Task<Message> {
-        self.read_landxml_with(i, path, read_landxml_points)
+        self.read_landxml_with(i, path, read_landxml_file)
     }
 
     /// [`Self::read_landxml`] with the reader given, so a test can give one
@@ -278,7 +226,7 @@ impl OpenCADStudio {
         &mut self,
         i: usize,
         path: &str,
-        reader: fn(&str) -> Result<Vec<[f64; 3]>, String>,
+        reader: fn(&str) -> Result<LandXmlData, String>,
     ) -> Task<Message> {
         let tab_id = self.tabs[i].id;
         let generation = self.tabs[i].document_generation;
@@ -292,57 +240,215 @@ impl OpenCADStudio {
         )
     }
 
-    /// Places the points of a finished LANDXMLIMPORT read, as one undo
-    /// step. A result for a drawing that was closed, replaced or cleared is
-    /// dropped.
+    /// Places the points and TIN surfaces of a finished LANDXMLIMPORT read,
+    /// as one undo step. A surface keeps the file's triangles as they are;
+    /// one the codec refuses is reported and skipped. A result for a drawing
+    /// that was closed, replaced or cleared is dropped.
     pub(in crate::app) fn finish_landxml_import(
         &mut self,
         tab_id: u64,
         generation: u64,
         path: &str,
-        result: Result<Vec<[f64; 3]>, String>,
+        result: Result<LandXmlData, String>,
     ) {
         let Some(i) = self.import_target(tab_id, generation) else {
             return;
         };
-        let pts = match result {
-            Ok(pts) => pts,
+        let data = match result {
+            Ok(data) => data,
             Err(e) => {
                 self.command_line
                     .push_error(crate::tf!("LANDXMLIMPORT: cannot read \"{path}\": {e}").as_ref());
                 return;
             }
         };
-        if pts.is_empty() {
-            self.command_line
-                .push_info(crate::t!("LANDXMLIMPORT: no <CgPoint> survey points found.").as_ref());
+        if data.points.is_empty() && data.surfaces.is_empty() {
+            self.command_line.push_info(
+                crate::t!("LANDXMLIMPORT: no survey points or TIN surfaces found.").as_ref(),
+            );
             return;
         }
         self.push_undo_snapshot(i, "LANDXMLIMPORT");
-        for [x, y, z] in &pts {
+        for [x, y, z] in &data.points {
             let mut p = document::entities::Point::new();
             p.location = document::types::Vector3::new(*x, *y, *z);
             self.tabs[i]
                 .scene
                 .add_entity_clone(document::EntityType::Point(p));
         }
+        let layer = self.tabs[i].active_layer.clone();
+        let mut taken: Vec<String> = super::surfaces::surfaces(&self.tabs[i].scene.session.document)
+            .into_iter()
+            .map(|s| s.0)
+            .collect();
+        let mut changes = Vec::new();
+        for s in &data.surfaces {
+            let base = if s.name.is_empty() { "Surface" } else { s.name.as_str() };
+            let name = match taken.iter().any(|t| t == base) {
+                true => super::surfaces::numbered(base, &taken),
+                false => base.to_string(),
+            };
+            let vertices: Vec<document::types::Vector3> = s
+                .vertices
+                .iter()
+                .map(|[x, y, z]| document::types::Vector3::new(*x, *y, *z))
+                .collect();
+            match document::classes::civil::add_tin_surface_from_triangles(
+                &mut self.tabs[i].scene.session.document,
+                &name,
+                &vertices,
+                &s.triangles,
+                &s.hidden,
+                Some(layer.as_str()),
+            ) {
+                Ok(h) => {
+                    changes.push((h, crate::scene::ChangeKind::Added));
+                    taken.push(name);
+                }
+                Err(e) => {
+                    let e = match e {
+                        document::error::DxfError::Parse(message) => message,
+                        e => e.to_string(),
+                    };
+                    self.command_line.push_error(
+                        crate::tf!("LANDXMLIMPORT: surface \"{}\" was not imported: {}", name, e)
+                            .as_ref(),
+                    );
+                }
+            }
+        }
+        if !changes.is_empty() {
+            self.tabs[i].scene.bump_entities(&changes);
+        }
         self.tabs[i].dirty = true;
-        self.command_line.push_output(
-            crate::tf!(
+        let message = match changes.len() {
+            0 => crate::tf!(
                 "LANDXMLIMPORT: imported {} survey point(s). Use ZOOM EXTENTS to view.",
-                pts.len()
-            )
-            .as_ref(),
-        );
+                data.points.len()
+            ),
+            n => crate::tf!(
+                "LANDXMLIMPORT: imported {} survey point(s) and {} surface(s). Use ZOOM EXTENTS to view.",
+                data.points.len(),
+                n
+            ),
+        };
+        self.command_line.push_output(message.as_ref());
     }
 }
 
-/// The LANDXMLIMPORT reader: the file's `<CgPoint>` survey points, or why
-/// the file cannot be read.
-fn read_landxml_points(path: &str) -> Result<Vec<[f64; 3]>, String> {
-    std::fs::read_to_string(path)
-        .map(|xml| parse_landxml_cgpoints(&xml))
-        .map_err(|e| e.to_string())
+/// The LANDXMLIMPORT reader: the file's `<CgPoint>` survey points and TIN
+/// surfaces, or why the file cannot be read.
+fn read_landxml_file(path: &str) -> Result<LandXmlData, String> {
+    let xml = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    Ok(LandXmlData {
+        points: parse_landxml_cgpoints(&xml),
+        surfaces: parse_landxml_surfaces(&xml)?,
+    })
+}
+
+/// The `<tag …>body</tag>` elements of `xml` in order, as (attributes,
+/// body); a self-closing element has an empty body. Tolerant text scan, no
+/// XML dependency; an element of another name that starts with `tag`
+/// (`<Pnts>` for `P`) is skipped.
+fn xml_elements<'a>(xml: &'a str, tag: &str) -> impl Iterator<Item = (&'a str, &'a str)> {
+    let open = format!("<{tag}");
+    let close = format!("</{tag}>");
+    let mut rest = xml;
+    std::iter::from_fn(move || loop {
+        let after = &rest[rest.find(&open)? + open.len()..];
+        if !after.starts_with(|c: char| c.is_whitespace() || c == '>' || c == '/') {
+            rest = after;
+            continue;
+        }
+        let gt = after.find('>')?;
+        let attrs = &after[..gt];
+        if let Some(attrs) = attrs.strip_suffix('/') {
+            rest = &after[gt + 1..];
+            return Some((attrs, ""));
+        }
+        let body = &after[gt + 1..];
+        let end = body.find(&close)?;
+        rest = &body[end + close.len()..];
+        return Some((attrs, &body[..end]));
+    })
+}
+
+/// The value of attribute `name` in an element's attribute text.
+fn xml_attr<'a>(attrs: &'a str, name: &str) -> Option<&'a str> {
+    let mut from = 0;
+    while let Some(at) = attrs[from..].find(name).map(|at| at + from) {
+        from = at + name.len();
+        if !attrs[..at].ends_with(char::is_whitespace) {
+            continue;
+        }
+        let Some(value) = attrs[from..].trim_start().strip_prefix('=') else {
+            continue;
+        };
+        let value = value.trim_start();
+        let quote = value.chars().next().filter(|q| *q == '"' || *q == '\'')?;
+        let value = &value[1..];
+        return value.find(quote).map(|end| &value[..end]);
+    }
+    None
+}
+
+fn xml_unescape(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
+/// The TIN surfaces of a LandXML file: each `<Surface>`'s
+/// `<Definition surfType="TIN">` with its `<Pnts>` (`<P id>N E Z</P>`) and
+/// `<Faces>` (`<F>id id id</F>`, `i="1"` for an invisible face), the
+/// triangles kept as given. A face is turned counter-clockwise in plan; one
+/// with no plan area is left out, as it covers nothing. A surface with no
+/// faces (one holding only its source data) is skipped.
+fn parse_landxml_surfaces(xml: &str) -> Result<Vec<LandXmlSurface>, String> {
+    let mut out = Vec::new();
+    for (attrs, body) in xml_elements(xml, "Surface") {
+        let name = xml_unescape(xml_attr(attrs, "name").unwrap_or_default());
+        for (definition, def) in xml_elements(body, "Definition") {
+            if !xml_attr(definition, "surfType").is_some_and(|t| t.eq_ignore_ascii_case("TIN")) {
+                continue;
+            }
+            let mut ids = std::collections::HashMap::new();
+            let mut vertices: Vec<[f64; 3]> = Vec::new();
+            for (p_attrs, p) in xml_elements(def, "P") {
+                let nums: Vec<f64> = p.split_whitespace().filter_map(|s| s.parse().ok()).collect();
+                if let (Some(id), [n, e, z, ..]) = (xml_attr(p_attrs, "id"), nums.as_slice()) {
+                    ids.insert(id, vertices.len());
+                    vertices.push([*e, *n, *z]);
+                }
+            }
+            let mut triangles = Vec::new();
+            let mut hidden = Vec::new();
+            for (f_attrs, f) in xml_elements(def, "F") {
+                let face: Option<Vec<usize>> = f.split_whitespace().map(|id| ids.get(id).copied()).collect();
+                let Some(&[a, b, c]) = face.as_deref() else {
+                    return Err(format!("surface \"{name}\": the face \"{}\" does not name three of its points", f.trim()));
+                };
+                let (pa, pb, pc) = (vertices[a], vertices[b], vertices[c]);
+                let cross = (pb[0] - pa[0]) * (pc[1] - pa[1]) - (pb[1] - pa[1]) * (pc[0] - pa[0]);
+                let longest = [(pa, pb), (pb, pc), (pc, pa)]
+                    .iter()
+                    .map(|(p, q)| (q[0] - p[0]).powi(2) + (q[1] - p[1]).powi(2))
+                    .fold(0.0, f64::max);
+                // The codec's degenerate-triangle bound: area <= 1e-12 x longest edge².
+                if cross.abs() * 0.5 <= 1e-12 * longest {
+                    continue;
+                }
+                triangles.push(if cross > 0.0 { [a, b, c] } else { [a, c, b] });
+                hidden.push(xml_attr(f_attrs, "i") == Some("1"));
+            }
+            if !triangles.is_empty() {
+                out.push(LandXmlSurface { name: name.clone(), vertices, triangles, hidden });
+            }
+        }
+    }
+    Ok(out)
 }
 
 // Scan LandXML text for <CgPoint> survey points. Each element's text content is
@@ -1844,7 +1950,7 @@ fn start_annoautoscale_args(app: &mut OpenCADStudio, command_text: &str, _i: usi
     let cmd = command_text;
     let value = cmd.split_whitespace().nth(1).unwrap_or("");
     match value.parse::<i8>() {
-        Ok(mode @ -4..=4) => app.annotation_auto_scale = mode,
+        Ok(mode @ -4..=4) => app.anno_scale.annotation_auto_scale = mode,
         _ => app.command_line.push_error(
             crate::t!("ANNOAUTOSCALE: enter an integer from -4 through 4.").as_ref(),
         ),
@@ -2076,11 +2182,11 @@ fn start_annoscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -
     let previous = app.tabs[i].scene.displayed_annotation_scale_handle();
     match app.tabs[i].scene.set_annotation_scale_named(&arg) {
         Some(handle) => {
-            if app.annotation_auto_scale > 0 {
+            if app.anno_scale.annotation_auto_scale > 0 {
                 app.tabs[i].scene.add_annotation_scale_to_objects(
                     handle,
                     previous,
-                    app.annotation_auto_scale as u8,
+                    app.anno_scale.annotation_auto_scale as u8,
                 );
             }
             app.tabs[i].dirty = true;
@@ -3382,9 +3488,9 @@ fn start_cleanscreen(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> 
     let want = match cmd {
         "CLEANSCREENON" => true,
         "CLEANSCREENOFF" => false,
-        _ => !app.clean_screen,
+        _ => !app.clean_screen_saved.clean_screen,
     };
-    if app.clean_screen != want {
+    if app.clean_screen_saved.clean_screen != want {
         return Some(Task::done(Message::Panels(PanelsMsg::ToggleCleanScreen)));
     }
     Some(Task::none())
@@ -3598,7 +3704,16 @@ fn start_createpointmanual(app: &mut OpenCADStudio, command_text: &str, i: usize
         "CREATEPOINTDEFLECTION" => Mode::Deflection,
         _ => Mode::Manual,
     };
-    let c = CreatePointManualCommand::with_mode(mode);
+    // The drawing's point creation settings say what is asked.
+    let prompts = document::classes::civil::point_creation_settings(&app.tabs[i].scene.session.document).map_or_else(Default::default, |s| {
+        crate::modules::civil::point_manual::Prompts {
+            description: s.prompt_descriptions,
+            elevation: s.prompt_elevations,
+            default_description: s.default_description,
+            default_elevation: s.default_elevation,
+        }
+    });
+    let c = CreatePointManualCommand::with_mode(mode).with_prompts(prompts);
     app.command_line.push_info(&c.prompt());
     app.tabs[i].active_cmd = Some(Box::new(c));
     Some(app.finish_dispatch(command_text))
@@ -4276,6 +4391,61 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "OBJECTSCALE DELETE ",
     start: start_objectscale_add_args,
+});
+
+/// STEPOUT [AP203|AP214|AP242] — export the drawing's 3D objects
+/// to STEP, exact B-reps where they have one (AP214 by default).
+fn start_stepout_any_case(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let cmd = command_text;
+    let keyword = cmd.split_whitespace().nth(1);
+    match keyword.map(crate::io::step::parse_schema) {
+        None => app.step_schema = crate::io::step::Schema::Ap214,
+        Some(Some(schema)) => app.step_schema = schema,
+        Some(None) => {
+            let error = format!(
+                "unknown schema {} (AP203, AP214 or AP242)",
+                keyword.unwrap_or("")
+            );
+            app.command_line
+                .push_error(crate::tf!("STEPOUT: {error}").as_ref());
+            return Some(Task::none());
+        }
+    }
+    return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StepExport)));
+}
+
+inventory::submit!(crate::app::commands::AppCommandMatch {
+    matches: |cmd| ["STEPOUT", "EXPORTSTEP", "STPOUT"].contains(&cmd.split_whitespace().next().unwrap_or("")),
+    start: start_stepout_any_case,
+});
+
+fn start_annoupdate_any_case(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
+    let handles: Vec<_> = app.tabs[i]
+        .scene
+        .session.document
+        .entities()
+        .filter(|entity| {
+            crate::scene::annotative::is_annotative(
+                &app.tabs[i].scene.session.document,
+                entity,
+            )
+        })
+        .map(|entity| entity.common().handle)
+        .filter(|handle| !app.tabs[i].scene.is_layer_locked(*handle))
+        .collect();
+    if handles.is_empty() {
+        app.command_line.push_output(
+            crate::t!("ANNOUPDATE: no annotative objects in this drawing.").as_ref(),
+        );
+        return Some(Task::none());
+    }
+    app.apply_annoupdate(i, handles);
+    return Some(Task::none());
+}
+
+inventory::submit!(crate::app::commands::AppCommandMatch {
+    matches: |cmd| cmd.eq_ignore_ascii_case("ANNOUPDATE ALL") || cmd.eq_ignore_ascii_case("ANNOUPDATE A"),
+    start: start_annoupdate_any_case,
 });
 
 #[cfg(test)]

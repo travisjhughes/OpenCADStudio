@@ -311,15 +311,6 @@ impl CadCommand for XclipCommand {
         self.step != Step::Select
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.step == Step::Select
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.inserts = handles;
-        CmdResult::NeedPoint
-    }
-
     fn point_step_accepts_keywords(&self) -> bool {
         matches!(
             self.step,
@@ -329,14 +320,6 @@ impl CadCommand for XclipCommand {
 
     fn needs_entity_pick(&self) -> bool {
         self.step == Step::Polyline
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, _handle: Handle, _pt: DVec3) -> CmdResult {
@@ -441,6 +424,41 @@ impl CadCommand for XclipCommand {
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
     }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for XclipCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.step == Step::Select
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.inserts = handles;
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for XclipCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
 }
 
 impl crate::command::SelectionOptions for XclipCommand {
@@ -492,15 +510,6 @@ impl CadCommand for ClipCommand {
     fn needs_entity_pick(&self) -> bool {
         self.inner.as_ref().is_none_or(|c| c.needs_entity_pick())
     }
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        match self.inner.as_mut() {
-            Some(c) => c.inject_picked_entity(entity),
-            None => self.picked = Some(entity),
-        }
-    }
     fn on_entity_pick(&mut self, handle: Handle, pt: DVec3) -> CmdResult {
         if let Some(c) = self.inner.as_mut() {
             return c.on_entity_pick(handle, pt);
@@ -551,6 +560,26 @@ impl CadCommand for ClipCommand {
 
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for ClipCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        match self.inner.as_mut() {
+            Some(c) => c.pick_injection_mut().map_or((), |c| c.inject_picked_entity(entity)),
+            None => self.picked = Some(entity),
+        }
     }
 }
 

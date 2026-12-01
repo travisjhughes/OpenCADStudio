@@ -132,7 +132,7 @@ impl OpenCADStudio {
         let table_cell = self.tabs[i]
             .active_cmd
             .as_ref()
-            .and_then(|c| c.table_cell());
+            .and_then(|c| c.host_display().and_then(|c| c.table_cell()));
         self.push_undo_snapshot(i, label);
         for (handle, entities) in replacements {
             self.replace_command_entity(i, handle, entities);
@@ -266,7 +266,7 @@ impl OpenCADStudio {
         if let Some(cmd) = &mut self.tabs[i].active_cmd {
             cmd.document_feedback_mut().map(|c| c.on_entity_replaced(handle, &new_handles));
             for entity in pedit_entities {
-                cmd.inject_picked_entity(entity);
+                cmd.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
             }
         }
         self.tabs[i].dirty = true;

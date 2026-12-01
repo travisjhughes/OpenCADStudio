@@ -30,7 +30,7 @@ pub(crate) fn drafting_settings_from_app(app: &OpenCADStudio) -> DraftingSetting
         iso_plane: app.prefs.iso_plane,
         snap_angle_deg: app.prefs.snap_angle_deg,
         polar_on: app.prefs.polar,
-        ortho_on: app.ortho_mode,
+        ortho_on: app.drafting_settings.ortho_mode,
         polar_increment_deg: app.prefs.polar_increment_deg,
         osnap_on: app.snapper.snap_enabled,
         osnap_aperture_input: format!("{}", app.snapper.osnap_radius_px),
@@ -139,13 +139,15 @@ impl OpenCADStudio {
         self.prefs.grid_beyond_limits = state.grid_beyond_limits;
         self.prefs.grid_axes = state.grid_axes;
         self.snapper.grid_snap_on = state.snap_on;
+        self.prefs.snap_spacing_x = sx;
+        self.prefs.snap_spacing_y = sy;
         self.snapper.snap_spacing_x = sx;
         self.snapper.snap_spacing_y = sy;
         self.prefs.isometric_drafting = state.isometric;
         self.prefs.iso_plane = state.iso_plane;
         self.prefs.snap_angle_deg = state.snap_angle_deg;
         self.prefs.polar = state.polar_on;
-        self.ortho_mode = state.ortho_on;
+        self.drafting_settings.ortho_mode = state.ortho_on;
         self.prefs.polar_increment_deg = state.polar_increment_deg;
         let aperture = state
             .osnap_aperture_input

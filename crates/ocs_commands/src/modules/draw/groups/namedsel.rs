@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::command::SelectionGathering;
 // NAMEDSEL: save the selection under a name, recall it, add objects to a
 // set or remove them, rename or delete a set, or list the sets. Each choice
 // runs the typed `NAMEDSEL SAVE | RECALL | ADD | REMOVE | RENAME | DELETE | ?`
@@ -148,25 +150,6 @@ impl CadCommand for NamedSelCommand {
         !matches!(self.step, Step::Select(_))
     }
 
-    fn text_suggestions(&self, input: &str) -> Vec<CommandSuggestion> {
-        if !matches!(
-            self.step,
-            Step::RecallName
-                | Step::AddName
-                | Step::RemoveName
-                | Step::RenameOld
-                | Step::DeleteName
-        ) {
-            return Vec::new();
-        }
-        let input = input.trim().to_lowercase();
-        self.names
-            .iter()
-            .filter(|name| name.to_lowercase().starts_with(&input))
-            .map(|name| CommandSuggestion::plain(name.clone()))
-            .collect()
-    }
-
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         let text = text.trim();
         if text.is_empty() {
@@ -207,10 +190,43 @@ impl CadCommand for NamedSelCommand {
         })
     }
 
+    fn on_point(&mut self, _pt: DVec3) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+
+    fn on_enter(&mut self) -> CmdResult {
+        CmdResult::Cancel
+    }
+
+    fn hover_entity(&self) -> Option<&dyn crate::command::HoverEntity> {
+        Some(self)
+    }
+
+    fn hover_entity_mut(&mut self) -> Option<&mut dyn crate::command::HoverEntity> {
+        Some(self)
+    }
+
+    fn command_line_assist(&self) -> Option<&dyn crate::command::CommandLineAssist> {
+        Some(self)
+    }
+
+    fn command_line_assist_mut(&mut self) -> Option<&mut dyn crate::command::CommandLineAssist> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for NamedSelCommand {
     fn is_selection_gathering(&self) -> bool {
         matches!(self.step, Step::Select(_))
     }
-
     fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
         let Step::Select(gather) = self.step else {
             return CmdResult::NeedPoint;
@@ -230,21 +246,26 @@ impl CadCommand for NamedSelCommand {
         self.step = self.gather(gather);
         CmdResult::NeedPoint
     }
+}
 
-    fn on_point(&mut self, _pt: DVec3) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-
-    fn on_enter(&mut self) -> CmdResult {
-        CmdResult::Cancel
-    }
-
-    fn hover_entity(&self) -> Option<&dyn crate::command::HoverEntity> {
-        Some(self)
-    }
-
-    fn hover_entity_mut(&mut self) -> Option<&mut dyn crate::command::HoverEntity> {
-        Some(self)
+impl crate::command::CommandLineAssist for NamedSelCommand {
+    fn text_suggestions(&self, input: &str) -> Vec<CommandSuggestion> {
+        if !matches!(
+            self.step,
+            Step::RecallName
+                | Step::AddName
+                | Step::RemoveName
+                | Step::RenameOld
+                | Step::DeleteName
+        ) {
+            return Vec::new();
+        }
+        let input = input.trim().to_lowercase();
+        self.names
+            .iter()
+            .filter(|name| name.to_lowercase().starts_with(&input))
+            .map(|name| CommandSuggestion::plain(name.clone()))
+            .collect()
     }
 }
 
@@ -421,12 +442,12 @@ mod tests {
     fn the_name_steps_suggest_the_saved_names() {
         let mut recall = command(&[]);
         assert!(
-            recall.text_suggestions("F").is_empty(),
+            recall.command_line_assist().map_or(Vec::new(), |c| c.text_suggestions("F")).is_empty(),
             "no names at the option step"
         );
         let _ = recall.on_text_input("R");
         let names: Vec<String> = recall
-            .text_suggestions("f")
+            .command_line_assist().map_or(Vec::new(), |c| c.text_suggestions("f"))
             .into_iter()
             .map(|suggestion| suggestion.value)
             .collect();
@@ -436,7 +457,7 @@ mod tests {
             let mut change = command(&[0x2A]);
             let _ = change.on_text_input(option);
             let names: Vec<String> = change
-                .text_suggestions("f")
+                .command_line_assist().map_or(Vec::new(), |c| c.text_suggestions("f"))
                 .into_iter()
                 .map(|suggestion| suggestion.value)
                 .collect();

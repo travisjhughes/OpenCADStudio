@@ -44,7 +44,7 @@ impl OpenCADStudio {
             bounds,
             aperture_px: crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
         };
-        let remove = self.keys.shift_down || self.select_remove_mode;
+        let remove = self.keys.shift_down || self.selection_ui.select_remove_mode;
         let tab = &mut self.tabs[i];
         let names = tab
             .active_cmd
@@ -622,7 +622,7 @@ impl OpenCADStudio {
         let enabled = match tab.active_cmd.as_ref() {
             None => self.theme.model_space.selection_preview & 1 != 0,
             Some(command) => {
-                command.is_selection_gathering() && self.theme.model_space.selection_preview & 2 != 0
+                command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()) && self.theme.model_space.selection_preview & 2 != 0
             }
         };
         let selection = tab.scene.selection.borrow();
@@ -688,7 +688,7 @@ impl OpenCADStudio {
         let enabled = match self.tabs[i].active_cmd.as_ref() {
             None => self.theme.model_space.selection_preview & 1 != 0,
             Some(command) => {
-                command.is_selection_gathering() && self.theme.model_space.selection_preview & 2 != 0
+                command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()) && self.theme.model_space.selection_preview & 2 != 0
             }
         };
         let navigating =

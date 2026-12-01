@@ -1971,7 +1971,7 @@ bg={bg_ms:.1}ms n={view_count}"
 
             // Pane move (drag-to-swap) visuals: source pane rect + the drop
             // target pane under the cursor.
-            let (pane_move_rect, pane_drop_rect) = match self.pane_move_from {
+            let (pane_move_rect, pane_drop_rect) = match self.layout_ui.pane_move_from {
                 Some(from) if !is_paper => {
                     let (vw, vh) = sel_ref.view.vp_size;
                     let cursor = sel_ref.input.last_move_pos;
@@ -2018,7 +2018,7 @@ bg={bg_ms:.1}ms n={view_count}"
                 || tab
                     .active_cmd
                     .as_ref()
-                    .is_some_and(|cmd| !cmd.needs_entity_pick() && !cmd.is_selection_gathering());
+                    .is_some_and(|cmd| !cmd.needs_entity_pick() && !cmd.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
             let constraint_cursor_badge = if is_paper {
                 None
             } else {
@@ -2364,7 +2364,7 @@ bg={bg_ms:.1}ms n={view_count}"
                     hide_arms: tab
                         .active_cmd
                         .as_ref()
-                        .is_some_and(|c| c.needs_entity_pick() || c.is_selection_gathering()),
+                        .is_some_and(|c| c.needs_entity_pick() || c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())),
                     // An infinite-line preview runs along the arms; keep them
                     // short so the preview stays visible past them (#1437)
                     // without hiding the cursor itself.
@@ -3154,7 +3154,7 @@ bg={bg_ms:.1}ms n={view_count}"
             }
 
             // Dynamic-block visibility-state dropdown.
-            if let Some(popup) = self.visibility_popup.as_ref() {
+            if let Some(popup) = self.block_dialogs.visibility_popup.as_ref() {
                 if !tab.is_start {
                     let max_len = popup
                         .items
@@ -3398,7 +3398,7 @@ bg={bg_ms:.1}ms n={view_count}"
 
             // Shared performance panel: terminal PERF lines plus the current
             // tessellation summary. Copy / Clear mirror the command-history panel.
-            if self.perf_hud {
+            if self.status_ui.perf_hud {
                 let s = &tab.scene;
                 let perf_w = if render_bar_w.is_finite() && render_bar_w > 1.0 {
                     render_bar_w
@@ -3497,7 +3497,7 @@ bg={bg_ms:.1}ms n={view_count}"
                 ));
             }
 
-            if self.selection_ui.selection_cycling > 0 && self.cycle_candidates.is_none() {
+            if self.selection_ui.selection_cycling > 0 && self.selection_ui.cycle_candidates.is_none() {
                 if let Some((_, point)) = self.status_ui.cycle_badge.filter(|&(id, point)| {
                     id == tab.id
                         && tab.scene.selection.borrow().input.last_move_pos == Some(point)
@@ -3515,7 +3515,7 @@ bg={bg_ms:.1}ms n={view_count}"
                 }
             }
             // Selection-cycling list box: pick among overlapping objects.
-            if let Some(cycle) = &self.cycle_candidates {
+            if let Some(cycle) = &self.selection_ui.cycle_candidates {
                 if !tab.is_start && cycle.tab_id == tab.id {
                     let items: Vec<crate::ui::popup::cycle_popup::CycleCandidate> = cycle
                         .handles
@@ -3760,7 +3760,7 @@ bg={bg_ms:.1}ms n={view_count}"
         // Ribbon panels docked as toolbars sit between the pallets and the
         // drawing, which gives them their room.
         let docked_toolbar = |edge| {
-            (!self.clean_screen && !tab.is_start)
+            (!self.clean_screen_saved.clean_screen && !tab.is_start)
                 .then(|| self.ribbon.docked_toolbars(edge))
                 .flatten()
         };
@@ -3791,7 +3791,7 @@ bg={bg_ms:.1}ms n={view_count}"
         let command_line = self.command_line.view(
             allow_autocomplete,
             dyn_capturing,
-            &self.history_content,
+            &self.command_line_ui.history_content,
             self.win_size.1,
             self.control.enabled,
             self.control_busy(),
@@ -3872,7 +3872,7 @@ bg={bg_ms:.1}ms n={view_count}"
             let menus_in_title = self.prefs.show_menu_bar
                 && self.prefs.menu_bar_position == crate::app::settings::MenuBarPosition::TitleBar
                 && self.ribbon.menus_fit_title_bar(
-                    self.prefs.ribbon_closed || self.clean_screen,
+                    self.prefs.ribbon_closed || self.clean_screen_saved.clean_screen,
                     self.tabs[self.active_tab].is_start,
                 );
             // The app's own title bar heads the window, also on a clean
@@ -3881,7 +3881,7 @@ bg={bg_ms:.1}ms n={view_count}"
                 let tab = &self.tabs[self.active_tab];
                 col = col.push(crate::ui::title_bar::view(
                     self.ribbon.title_bar_start(
-                        self.prefs.ribbon_closed || self.clean_screen,
+                        self.prefs.ribbon_closed || self.clean_screen_saved.clean_screen,
                         tab.is_start,
                         tab.history.undo_stack.len(),
                         tab.history.redo_stack.len(),
@@ -3897,7 +3897,7 @@ bg={bg_ms:.1}ms n={view_count}"
                     self.windows.title_bar_pressed,
                 ));
             }
-            if self.clean_screen {
+            if self.clean_screen_saved.clean_screen {
                 // Clean screen keeps the menu row, led by the compact logo;
                 // under the app's title bar, which holds both, it is alone.
                 if menus_in_title {
@@ -4028,7 +4028,7 @@ bg={bg_ms:.1}ms n={view_count}"
                             annotation_scale: tab.scene.display_settings.annotation_scale,
                             scale_pill_enabled,
                             annotation_all_visible: tab.scene.annotation_all_visible(),
-                            annotation_auto_add: self.annotation_auto_scale > 0,
+                            annotation_auto_add: self.anno_scale.annotation_auto_scale > 0,
                             viewport_scale_synced: tab.scene.viewport_annotation_scale_synced(),
                             viewport_locked: tab.scene.viewports_display_locked(),
                             lineweight_display: tab.scene.session.document.header.lineweight_display,
@@ -4052,7 +4052,7 @@ bg={bg_ms:.1}ms n={view_count}"
                             dynamic_ucs: self.prefs.dynamic_ucs,
                             isometric_drafting: self.prefs.isometric_drafting,
                             iso_plane: self.prefs.iso_plane,
-                            clean_screen: self.clean_screen,
+                            clean_screen: self.clean_screen_saved.clean_screen,
                             linear_format: tab.scene.session.document.header.linear_unit_format,
                             isolation_active: tab.scene.has_hidden_objects(),
                             transparency_display: tab.scene.display_settings.transparency_display,
@@ -4065,10 +4065,10 @@ bg={bg_ms:.1}ms n={view_count}"
                             coords_mode,
                             last_point: last_coord,
                             picking,
-                            modemacro: if self.modemacro.is_empty() {
+                            modemacro: if self.status_ui.modemacro.is_empty() {
                                 String::new()
                             } else {
-                                crate::app::commands::diesel(&tab.scene.session.document, &self.modemacro)
+                                crate::app::commands::diesel(&tab.scene.session.document, &self.status_ui.modemacro)
                             },
                         },
                         &self.status_ui.statusbar_config,
@@ -4081,13 +4081,13 @@ bg={bg_ms:.1}ms n={view_count}"
                             .map(|s| s.conflicts.len())
                             .unwrap_or(0),
                         &self.gpu.gpu_status,
-                        (self.spacemouse.visible()
+                        (self.space_mouse.spacemouse.visible()
                             || self.prefs.spacemouse.mode
                                 != crate::input::spacemouse::NavigationMode::Auto)
                             .then(|| {
                                 crate::ui::statusbar::spacemouse::view(
                                     self.prefs.spacemouse,
-                                    self.spacemouse.status(),
+                                    self.space_mouse.spacemouse.status(),
                                     self.space_mouse.spacemouse_paused,
                                     self.spacemouse_label(),
                                     self.spacemouse_sheet(),
@@ -4182,7 +4182,7 @@ bg={bg_ms:.1}ms n={view_count}"
         };
 
         // A minimized ribbon's popup lies over the drawing, under dropdowns.
-        let ribbon_popup_layer: Element<'_, Message> = if self.clean_screen || self.prefs.ribbon_closed {
+        let ribbon_popup_layer: Element<'_, Message> = if self.clean_screen_saved.clean_screen || self.prefs.ribbon_closed {
             None
         } else {
             self.ribbon.minimized_popup(
@@ -4199,7 +4199,7 @@ bg={bg_ms:.1}ms n={view_count}"
         // the ribbon's popups and menus. With the ribbon closed they stay:
         // they are the classic toolbars then.
         let floating_layer: Element<'_, Message> =
-            if self.clean_screen || self.tabs[self.active_tab].is_start {
+            if self.clean_screen_saved.clean_screen || self.tabs[self.active_tab].is_start {
                 None
             } else {
                 self.ribbon.floating_layer(self.panels_shown.show_block_palette)
@@ -4207,7 +4207,7 @@ bg={bg_ms:.1}ms n={view_count}"
             .unwrap_or_else(|| iced::widget::Space::new().width(0).height(0).into());
 
         // Pinned slide-outs hang under their panels, over the drawing.
-        let pinned_layer: Element<'_, Message> = if self.clean_screen || self.prefs.ribbon_closed {
+        let pinned_layer: Element<'_, Message> = if self.clean_screen_saved.clean_screen || self.prefs.ribbon_closed {
             None
         } else {
             self.ribbon
@@ -4415,7 +4415,7 @@ bg={bg_ms:.1}ms n={view_count}"
         self.ribbon.open_dropdown.is_some()
             || self.ribbon.menu_open()
             || self
-                .dock
+                .dock_ui.dock
                 .floating
                 .iter()
                 .any(|f| f.x < right && f.x + f.w > left && f.y < bottom)
@@ -4751,12 +4751,12 @@ impl OpenCADStudio {
         #[cfg(target_arch = "wasm32")]
         let point_cloud_reads = Subscription::none();
         iced::Subscription::batch([
-            if self.spacemouse.moving() && self.space_mouse.spacemouse_focused && !self.space_mouse.spacemouse_paused {
+            if self.space_mouse.spacemouse.moving() && self.space_mouse.spacemouse_focused && !self.space_mouse.spacemouse_paused {
                 crate::app::tool_windows::main_window_frames().map(|v0| Message::SpaceMouse(SpaceMouseMsg::Frame(v0)))
             } else {
                 Subscription::none()
             },
-            self.spacemouse
+            self.space_mouse.spacemouse
                 .subscription()
                 .map(|_| Message::SpaceMouse(SpaceMouseMsg::Wake)),
             crate::input::trackpad::subscription().map(|v0| Message::Gesture(GestureMsg::TrackpadPinch(v0))),
@@ -6715,7 +6715,7 @@ mod tests {
 
         let mut app = crate::app::OpenCADStudio::new_for_test();
         let _ = app.automation_op(r#"{"op":"new"}"#);
-        app.visibility_popup = Some(crate::app::visibility::VisibilityPopup {
+        app.block_dialogs.visibility_popup = Some(crate::app::visibility::VisibilityPopup {
             insert_handle: document::Handle::new(1),
             anchor: iced::Point::new(400.0, 300.0),
             items: vec!["VisibilityState0".into(), "WindowHidden".into()],
@@ -6948,7 +6948,7 @@ impl OpenCADStudio {
         let state = self.dialogs.qselect.as_ref()?;
         Some(qselect_tool_content(
             state,
-            self.transparent_select.as_deref(),
+            self.selection_ui.transparent_select.as_deref(),
             self.set_target_row(state.target, state.result, &state.set_name),
             self.modal_frame.modal_resize,
         ))

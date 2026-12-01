@@ -228,16 +228,8 @@ impl CadCommand for ExtendCommand {
         }
     }
 
-    fn set_shift(&mut self, shift: bool) {
-        self.shift = shift;
-    }
-
     fn needs_entity_pick(&self) -> bool {
         matches!(self.mode, TrimMode::Pick | TrimMode::SelectEdges)
-    }
-
-    fn wants_raw_point(&self) -> bool {
-        self.mode.picks_selection_path()
     }
 
     fn on_entity_pick(&mut self, handle: Handle, pt: DVec3) -> CmdResult {
@@ -409,6 +401,26 @@ impl CadCommand for ExtendCommand {
 
     fn preview_extras_mut(&mut self) -> Option<&mut dyn crate::command::PreviewExtras> {
         Some(self)
+    }
+
+    fn modifier_keys_mut(&mut self) -> Option<&mut dyn crate::command::ModifierKeys> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for ExtendCommand {
+    fn wants_raw_point(&self) -> bool {
+        self.mode.picks_selection_path()
+    }
+}
+
+impl crate::command::ModifierKeys for ExtendCommand {
+    fn set_shift(&mut self, shift: bool) {
+        self.shift = shift;
     }
 }
 

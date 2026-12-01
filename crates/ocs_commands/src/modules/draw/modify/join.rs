@@ -116,12 +116,6 @@ impl CadCommand for JoinCommand {
         }
         None
     }
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
-    }
     fn on_entity_pick(&mut self, handle: Handle, _: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -133,38 +127,7 @@ impl CadCommand for JoinCommand {
         }
         CmdResult::NeedPoint
     }
-    // Both the first prompt (one source or many objects at once) and the
-    // source's own prompt gather a selection.
-    fn is_selection_gathering(&self) -> bool {
-        true
-    }
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
 
-    fn inject_selection_entities(&mut self, entities: Vec<crate::command::SelectionEntity>) {
-        self.entities = entities.into_iter().map(|e| (e.handle, e.entity)).collect();
-    }
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        if self.needs_supported {
-            // The asked-for supported object becomes the source.
-            if let Some((handle, entity)) = self.entities.iter().find(|(_, e)| joinable_source(e)) {
-                self.source = Some((*handle, entity.clone()));
-                self.needs_supported = false;
-                self.handles.clear();
-            }
-            return CmdResult::NeedPoint;
-        }
-        self.handles = handles
-            .into_iter()
-            .filter(|handle| {
-                self.source
-                    .as_ref()
-                    .is_none_or(|(source, _)| handle != source)
-            })
-            .collect();
-        CmdResult::NeedPoint
-    }
     fn on_point(&mut self, _: DVec3) -> CmdResult {
         CmdResult::NeedPoint
     }
@@ -201,6 +164,76 @@ impl CadCommand for JoinCommand {
             source: *source,
             handles: self.handles.clone(),
         })
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for JoinCommand {
+    // Both the first prompt (one source or many objects at once) and the
+    // source's own prompt gather a selection.
+    fn is_selection_gathering(&self) -> bool {
+        true
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if self.needs_supported {
+            // The asked-for supported object becomes the source.
+            if let Some((handle, entity)) = self.entities.iter().find(|(_, e)| joinable_source(e)) {
+                self.source = Some((*handle, entity.clone()));
+                self.needs_supported = false;
+                self.handles.clear();
+            }
+            return CmdResult::NeedPoint;
+        }
+        self.handles = handles
+            .into_iter()
+            .filter(|handle| {
+                self.source
+                    .as_ref()
+                    .is_none_or(|(source, _)| handle != source)
+            })
+            .collect();
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for JoinCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
+}
+
+impl crate::command::SelectionEntities for JoinCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<crate::command::SelectionEntity>) {
+        self.entities = entities.into_iter().map(|e| (e.handle, e.entity)).collect();
     }
 }
 

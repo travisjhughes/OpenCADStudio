@@ -460,7 +460,7 @@ impl OpenCADStudio {
     /// over (no command active any more). No-op otherwise.
     pub(in crate::app) fn resume_transparent_parent(&mut self, i: usize) {
         // 'QSELECT / 'FILTER hand the command back when their dialog closes.
-        if !self.tabs[i].transparent_resume || self.transparent_select.is_some() {
+        if !self.tabs[i].transparent_resume || self.selection_ui.transparent_select.is_some() {
             return;
         }
         if self.tabs[i].active_cmd.is_some() {
@@ -582,7 +582,7 @@ impl OpenCADStudio {
             .active_cmd
             .as_ref()
             .filter(|c| matches!(c.name(), "FROM" | "TRACKING"))
-            .and_then(|c| c.resolved_anchor())
+            .and_then(|c| c.point_step_details().map_or(None, |cap| cap.resolved_anchor()))
             .or(self.point_input.last_point)
     }
 
@@ -794,7 +794,7 @@ impl OpenCADStudio {
                 if let Some(base) = self.tabs[i]
                     .active_cmd
                     .as_ref()
-                    .and_then(|c| c.resolved_anchor())
+                    .and_then(|c| c.point_step_details().map_or(None, |cap| cap.resolved_anchor()))
                 {
                     self.point_input.last_point = Some(base);
                 }
@@ -1843,7 +1843,7 @@ impl OpenCADStudio {
             if let Some(point) = self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .and_then(|c| c.modifier_restore_point())
+                .and_then(|c| c.point_step_details().map_or(None, |cap| cap.modifier_restore_point()))
             {
                 self.point_input.last_point = point;
                 self.reset_tracking_after_point();
@@ -1948,8 +1948,8 @@ impl OpenCADStudio {
         let (mut handles, _) = self.box_selection_handles(i, &edit_cam, bounds, a, p, crossing);
         handles.retain(|&h| self.tabs[i].scene.passes_selection_filter(h));
         self.filter_handles_reject_locked(i, &mut handles);
-        self.point_input.last_pick = Some((handles.clone(), self.select_remove_mode));
-        if self.select_remove_mode {
+        self.point_input.last_pick = Some((handles.clone(), self.selection_ui.select_remove_mode));
+        if self.selection_ui.select_remove_mode {
             self.tabs[i].scene.deselect_entities(&handles);
         } else {
             self.tabs[i].scene.select_entities(&handles);
@@ -2056,8 +2056,8 @@ impl OpenCADStudio {
         let i = self.active_tab;
         self.tabs[i].scene.set_box_hover_highlights(&[]);
         let handles = self.path_pick_handles(i, &path, closed, crossing);
-        self.point_input.last_pick = Some((handles.clone(), self.select_remove_mode));
-        if self.select_remove_mode {
+        self.point_input.last_pick = Some((handles.clone(), self.selection_ui.select_remove_mode));
+        if self.selection_ui.select_remove_mode {
             for h in &handles {
                 self.tabs[i].scene.deselect_entity(*h);
             }
@@ -2307,7 +2307,7 @@ impl OpenCADStudio {
             let entities: Vec<_> = self.tabs[i].scene.session.document.entities().cloned().collect();
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
                 for entity in entities {
-                    command.inject_picked_entity(entity);
+                    command.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
                 }
             }
         }
@@ -2416,7 +2416,7 @@ impl OpenCADStudio {
                 }
             }
             if candidates.len() >= 2 {
-                self.cycle_candidates = Some(crate::app::SelectionCycle {
+                self.selection_ui.cycle_candidates = Some(crate::app::SelectionCycle {
                     tab_id: self.tabs[i].id,
                     point: self.quick_properties_anchor,
                     handles: candidates,
@@ -2565,9 +2565,9 @@ impl OpenCADStudio {
                 self.snapper.enabled.remove(&crate::snap::SnapType::Tangent);
             }
         }
-        if self.rect_suppressed_ortho {
-            self.rect_suppressed_ortho = false;
-            self.ortho_mode = true;
+        if self.drafting_settings.rect_suppressed_ortho {
+            self.drafting_settings.rect_suppressed_ortho = false;
+            self.drafting_settings.ortho_mode = true;
             self.prefs.polar = false;
         }
     }

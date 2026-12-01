@@ -105,43 +105,6 @@ impl CadCommand for DimSpaceCommand {
         matches!(self.step, Step::PickBase)
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        matches!(self.step, Step::PickBase)
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, Step::PickOthers { .. })
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        let Step::PickOthers { base, others } = &mut self.step else {
-            return;
-        };
-        others.clear();
-        for selected in entities {
-            if selected.handle != *base
-                && matches!(
-                    crate::entities::dimension::as_dimension(&selected.entity),
-                    Some(
-                        document::entities::Dimension::Linear(_)
-                            | document::entities::Dimension::Aligned(_)
-                    )
-                )
-                && !others.contains(&selected.handle)
-            {
-                others.push(selected.handle);
-            }
-        }
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -170,32 +133,6 @@ impl CadCommand for DimSpaceCommand {
             }
             _ => CmdResult::NeedPoint,
         }
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        let Step::PickOthers { base, others } = &self.step else {
-            return CmdResult::Cancel;
-        };
-        // DIM's aliGn keeps gathering until Enter, like its other selections.
-        if self.align {
-            return CmdResult::NeedPoint;
-        }
-        if others.is_empty() {
-            return CmdResult::ReportError(
-                t!("DIMSPACE: select one or more linear or aligned dimensions.").into_owned(),
-            );
-        }
-        let base = *base;
-        let others = others.clone();
-        if self.align {
-            return CmdResult::Edit(DocumentEdit::SpaceDimensions {
-                base,
-                others,
-                spacing: Some(0.0),
-            });
-        }
-        self.step = Step::EnterSpacing { base, others };
-        CmdResult::NeedPoint
     }
 
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
@@ -249,6 +186,96 @@ impl CadCommand for DimSpaceCommand {
 
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DimSpaceCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, Step::PickOthers { .. })
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        let Step::PickOthers { base, others } = &self.step else {
+            return CmdResult::Cancel;
+        };
+        // DIM's aliGn keeps gathering until Enter, like its other selections.
+        if self.align {
+            return CmdResult::NeedPoint;
+        }
+        if others.is_empty() {
+            return CmdResult::ReportError(
+                t!("DIMSPACE: select one or more linear or aligned dimensions.").into_owned(),
+            );
+        }
+        let base = *base;
+        let others = others.clone();
+        if self.align {
+            return CmdResult::Edit(DocumentEdit::SpaceDimensions {
+                base,
+                others,
+                spacing: Some(0.0),
+            });
+        }
+        self.step = Step::EnterSpacing { base, others };
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for DimSpaceCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        matches!(self.step, Step::PickBase)
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
+    }
+}
+
+impl crate::command::SelectionEntities for DimSpaceCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        let Step::PickOthers { base, others } = &mut self.step else {
+            return;
+        };
+        others.clear();
+        for selected in entities {
+            if selected.handle != *base
+                && matches!(
+                    crate::entities::dimension::as_dimension(&selected.entity),
+                    Some(
+                        document::entities::Dimension::Linear(_)
+                            | document::entities::Dimension::Aligned(_)
+                    )
+                )
+                && !others.contains(&selected.handle)
+            {
+                others.push(selected.handle);
+            }
+        }
     }
 }
 

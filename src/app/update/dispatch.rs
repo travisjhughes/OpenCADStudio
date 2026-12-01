@@ -107,8 +107,8 @@ impl OpenCADStudio {
             Message::Gesture(GestureMsg::TrackpadPinch(magnification)) => self.on_pinch_zoom(magnification),
             Message::Gesture(GestureMsg::Touch(event)) => self.on_touch(event),
             Message::SpaceMouse(SpaceMouseMsg::Frame(time)) => {
-                self.spacemouse
-                    .frame(time.saturating_duration_since(self.start).as_secs_f64() * 1000.);
+                self.space_mouse.spacemouse
+                    .frame(time.saturating_duration_since(self.lifecycle.start).as_secs_f64() * 1000.);
                 Task::none()
             }
             Message::SpaceMouse(SpaceMouseMsg::Focus(id, focused)) => {
@@ -1349,7 +1349,7 @@ impl OpenCADStudio {
                     Ok((path, bytes)) => {
                         let task = self.update(Message::Pdf(PdfMsg::ImportPickResult(Ok((path, bytes)))));
                         if from_drop {
-                            self.dialogs.import_dialogs.docx_drop_read = Some(self.import_window_read);
+                            self.dialogs.import_dialogs.docx_drop_read = Some(self.file_jobs.import_window_read);
                         }
                         task
                     }
@@ -2009,6 +2009,11 @@ impl OpenCADStudio {
                 follow.map_or_else(Task::none, Task::done)
             }
 
+            Message::PointsMenu(crate::ui::points_menu::PointsMenuMsg::Settings) => {
+                self.open_point_settings();
+                Task::none()
+            }
+            Message::PointSettings(message) => self.on_point_settings(message),
             Message::PointsMenu(crate::ui::points_menu::PointsMenuMsg::GroupProperties) => {
                 if let Some(name) = self.palettes.points_menu.selected.clone() {
                     self.open_point_group_window(Some(&name));
@@ -2485,8 +2490,8 @@ impl OpenCADStudio {
                     // borrowing command_line to satisfy borrow checker.
                     let (should_update, opts, prompt, suggestions) =
                         if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                            let changed = cmd.on_live_input(&live_input);
-                            let suggestions = cmd.text_suggestions(&live_input);
+                            let changed = cmd.command_line_assist_mut().is_some_and(|c| c.on_live_input(&live_input));
+                            let suggestions = cmd.command_line_assist().map_or(Vec::new(), |c| c.text_suggestions(&live_input));
                             if changed {
                                 (true, cmd.options(), cmd.prompt(), suggestions)
                             } else {
@@ -2735,7 +2740,7 @@ impl OpenCADStudio {
 
             Message::CommandHistory(CommandHistoryMsg::Clear) => {
                 self.command_line.clear_history();
-                self.history_content = iced::widget::text_editor::Content::new();
+                self.command_line_ui.history_content = iced::widget::text_editor::Content::new();
                 Task::none()
             }
 
@@ -2768,7 +2773,7 @@ impl OpenCADStudio {
                     )
                 } else {
                     if !action.is_edit() {
-                        self.history_content.perform(action);
+                        self.command_line_ui.history_content.perform(action);
                     }
                     Task::none()
                 }
@@ -3360,7 +3365,7 @@ impl OpenCADStudio {
             | Message::Pane(PaneMsg::Press(_))
             | Message::Pane(PaneMsg::PressAt(..))
             | Message::Pane(PaneMsg::Release(_))
-                if self.touch.active() =>
+                if self.nav_input.touch.active() =>
             {
                 Task::none()
             }
@@ -3412,7 +3417,7 @@ impl OpenCADStudio {
                 let p = self.pane_canvas_point(idx, local);
                 // While dragging a pane, just track the cursor (no focus swap or
                 // snap) so the drop target reads cleanly.
-                if self.pane_move_from.is_some() {
+                if self.layout_ui.pane_move_from.is_some() {
                     let mut sel = self.tabs[self.active_tab].scene.selection.borrow_mut();
                     sel.input.last_move_pos = Some(p);
                     sel.input.pointer_away = false;
@@ -3445,11 +3450,11 @@ impl OpenCADStudio {
             }
             Message::Pane(PaneMsg::MoveStart) => {
                 let i = self.active_tab;
-                self.pane_move_from = Some(self.tabs[i].scene.view_state.active_model_tile.get());
+                self.layout_ui.pane_move_from = Some(self.tabs[i].scene.view_state.active_model_tile.get());
                 Task::none()
             }
             Message::Pane(PaneMsg::PressAt(idx, local)) => {
-                self.pane_move_from = None;
+                self.layout_ui.pane_move_from = None;
                 self.focus_model_pane(idx);
                 let position = self.pane_canvas_point(idx, local);
                 self.update(Message::Viewport(ViewportMsg::LeftPressAt(position)))
@@ -3462,14 +3467,14 @@ impl OpenCADStudio {
                 let applied = self.commit_active_prop_field();
                 let sweep = Task::batch([applied, self.sync_active_field_if_any()]);
                 // A fresh press ends any stale (un-dropped) pane move.
-                self.pane_move_from = None;
+                self.layout_ui.pane_move_from = None;
                 self.focus_model_pane(idx);
                 Task::batch(vec![sweep, self.on_viewport_left_press()])
             }
             Message::Pane(PaneMsg::Release(idx)) => {
                 // Finishing a pane-move drag: swap the source pane with the one
                 // released over, instead of the normal release handling.
-                if let Some(from) = self.pane_move_from.take() {
+                if let Some(from) = self.layout_ui.pane_move_from.take() {
                     let i = self.active_tab;
                     self.tabs[i].scene.swap_model_panes(from, idx);
                     self.tabs[i].scene.epochs.camera_generation += 1;
@@ -3998,7 +4003,7 @@ impl OpenCADStudio {
             }
 
             Message::BlockStatePick(BlockStatePickMsg::VisibilityPick(idx)) => {
-                if let Some(popup) = self.visibility_popup.take() {
+                if let Some(popup) = self.block_dialogs.visibility_popup.take() {
                     self.apply_visibility_state(popup.insert_handle, idx);
                 }
                 Task::none()
@@ -4111,14 +4116,14 @@ impl OpenCADStudio {
                 if self.mtext_suspends_ortho() {
                     return Task::none();
                 }
-                self.ortho_mode ^= true;
-                if self.ortho_mode {
+                self.drafting_settings.ortho_mode ^= true;
+                if self.drafting_settings.ortho_mode {
                     self.prefs.polar = false;
                 }
                 // If the user manually toggles ortho during a command that
                 // suppressed it (e.g. RECTANG), the toggle is permanent —
                 // don't restore the pre-command state when the command ends.
-                self.rect_suppressed_ortho = false;
+                self.drafting_settings.rect_suppressed_ortho = false;
                 Task::none()
             }
             Message::StatusBar(StatusBarMsg::ToggleLineweightDisplay) => {
@@ -4158,7 +4163,7 @@ impl OpenCADStudio {
             Message::StatusBar(StatusBarMsg::TogglePolar) => {
                 self.prefs.polar ^= true;
                 if self.prefs.polar {
-                    self.ortho_mode = false;
+                    self.drafting_settings.ortho_mode = false;
                 }
                 Task::none()
             }
@@ -4184,7 +4189,7 @@ impl OpenCADStudio {
                 // would keep the keyboard guard swallowing keys.
                 self.tabs[self.active_tab].properties.open_block_picker = None;
                 self.tabs[self.active_tab].properties.open_choice = None;
-                if self.clean_screen {
+                if self.clean_screen_saved.clean_screen {
                     // Shown over clean screen without changing the panel's
                     // normal state.
                     self.clean_screen_saved.clean_screen_properties = open;
@@ -4198,7 +4203,7 @@ impl OpenCADStudio {
                 let id = crate::ui::dock::PanelId::GraphicAttributes;
                 let open = !self.panels_shown.show_graphic_attributes;
                 if open {
-                    self.dock.dock_below_properties(id);
+                    self.dock_ui.dock.dock_below_properties(id);
                 }
                 self.dock_set_open(id, open)
             }
@@ -4227,7 +4232,7 @@ impl OpenCADStudio {
             Message::StatusBar(StatusBarMsg::SetPolarAngle(deg)) => {
                 self.prefs.polar_increment_deg = deg;
                 self.prefs.polar = true;
-                self.ortho_mode = false;
+                self.drafting_settings.ortho_mode = false;
                 self.status_ui.polar_popup_open = false;
                 Task::none()
             }
@@ -4251,7 +4256,7 @@ impl OpenCADStudio {
                     if v > 0.0 && v <= 360.0 {
                         self.prefs.polar_increment_deg = v;
                         self.prefs.polar = true;
-                        self.ortho_mode = false;
+                        self.drafting_settings.ortho_mode = false;
                     }
                 }
                 self.status_ui.polar_custom_input.clear();
@@ -4260,7 +4265,7 @@ impl OpenCADStudio {
             }
             Message::StatusBar(StatusBarMsg::SetAnnotationScale(scale)) => {
                 self.scale_list.scale_popup_open = false;
-                let auto_scale = self.annotation_auto_scale;
+                let auto_scale = self.anno_scale.annotation_auto_scale;
                 if let Some(tab) = self.tabs.get_mut(self.active_tab) {
                     let previous = tab.scene.displayed_annotation_scale_handle();
                     if let Some(handle) = tab.scene.set_annotation_scale_named(&scale) {
@@ -4278,7 +4283,7 @@ impl OpenCADStudio {
             }
             Message::StatusBar(StatusBarMsg::SetViewportScale(scale)) => {
                 self.scale_list.scale_popup_open = false;
-                let auto_scale = self.annotation_auto_scale;
+                let auto_scale = self.anno_scale.annotation_auto_scale;
                 // Say why nothing changed instead of leaving the list silent
                 // (#2626).
                 if let Some(tab) = self.tabs.get(self.active_tab) {
@@ -4326,7 +4331,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             Message::StatusBar(StatusBarMsg::ToggleAnnotationAutoAdd) => {
-                self.annotation_auto_scale = match self.annotation_auto_scale {
+                self.anno_scale.annotation_auto_scale = match self.anno_scale.annotation_auto_scale {
                     0 => 4,
                     value => -value,
                 };
@@ -4504,12 +4509,12 @@ impl OpenCADStudio {
                 Task::none()
             }
             Message::Panels(PanelsMsg::ToggleCleanScreen) => {
-                self.clean_screen ^= true;
+                self.clean_screen_saved.clean_screen ^= true;
                 self.clean_screen_saved.clean_screen_properties = false;
                 self.clean_screen_saved.clean_screen_parameters_manager = false;
                 self.clean_screen_saved.clean_screen_authoring_palettes = false;
                 self.clean_screen_saved.clean_screen_tool_palettes = false;
-                if self.clean_screen {
+                if self.clean_screen_saved.clean_screen {
                     // The panel goes with the chrome; its list cannot stay open.
                     self.tabs[self.active_tab].properties.open_block_picker = None;
                     self.tabs[self.active_tab].properties.open_choice = None;
@@ -4542,7 +4547,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             Message::SelectionCycle(SelectionCycleMsg::Select(handle)) => {
-                let Some(cycle) = self.cycle_candidates.take() else {
+                let Some(cycle) = self.selection_ui.cycle_candidates.take() else {
                     return Task::none();
                 };
                 let i = self.active_tab;
@@ -4558,7 +4563,7 @@ impl OpenCADStudio {
                     if self.tabs[i]
                         .active_cmd
                         .as_ref()
-                        .is_some_and(|cmd| cmd.is_selection_gathering())
+                        .is_some_and(|cmd| cmd.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()))
                     {
                         let handles = self.tabs[i]
                             .scene
@@ -4592,7 +4597,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             Message::SelectionCycle(SelectionCycleMsg::Cancel) => {
-                self.cycle_candidates = None;
+                self.selection_ui.cycle_candidates = None;
                 self.tabs[self.active_tab].scene.set_hover_highlight(None);
                 Task::none()
             }
@@ -7960,7 +7965,7 @@ impl OpenCADStudio {
                 let context_changed = self.tabs[i].scene.session.active_viewport != Some(handle);
                 // Ctrl+R and CHSPACE's target choice move within the command.
                 let keep_command = std::mem::take(&mut self.viewport_switch_keeps_command)
-                    || self.chspace_pending.is_some();
+                    || self.pending.chspace_pending.is_some();
                 let cancel_task = if context_changed && !keep_command {
                     self.cancel_active_command_for_space_change()
                 } else {
@@ -8418,7 +8423,7 @@ impl OpenCADStudio {
             }
             Message::About(AboutMsg::DonationPromptDonate) => {
                 self.close_active_modal();
-                self.dispatch_view("DONATE", self.active_tab)
+                self.dispatch_families("DONATE", self.active_tab)
                     .unwrap_or_else(Task::none)
             }
             Message::Update(UpdateMsg::NoticeClose) => {

@@ -131,16 +131,6 @@ impl CadCommand for AnswerCommand {
         self.select_prompt.is_none()
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.select_prompt.is_some()
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        // Keep gathering until Enter.
-        self.gathered = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         Some(CmdResult::Dispatch(format!(
             "_ANNOSCALEANS {}\t{}",
@@ -172,6 +162,25 @@ impl CadCommand for AnswerCommand {
     fn on_escape(&mut self) -> CmdResult {
         CmdResult::Cancel
     }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for AnswerCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.select_prompt.is_some()
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        // Keep gathering until Enter.
+        self.gathered = handles;
+        CmdResult::NeedPoint
+    }
 }
 
 /// Selection front-end: gathers the objects, then hands them to `action`.
@@ -191,16 +200,6 @@ impl CadCommand for AnnoSelectCommand {
         self.prompt.clone()
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        true
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        // Keep gathering until Enter.
-        self.gathered = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_point(&mut self, _point: glam::DVec3) -> CmdResult {
         CmdResult::NeedPoint
     }
@@ -211,6 +210,25 @@ impl CadCommand for AnnoSelectCommand {
         } else {
             CmdResult::Relaunch(self.action.to_string(), std::mem::take(&mut self.gathered))
         }
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for AnnoSelectCommand {
+    fn is_selection_gathering(&self) -> bool {
+        true
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        // Keep gathering until Enter.
+        self.gathered = handles;
+        CmdResult::NeedPoint
     }
 }
 
@@ -1192,11 +1210,11 @@ impl OpenCADStudio {
                     let previous = self.tabs[i].scene.displayed_annotation_scale_handle();
                     match self.tabs[i].scene.set_annotation_scale_named(value) {
                         Some(handle) => {
-                            if self.annotation_auto_scale > 0 {
+                            if self.anno_scale.annotation_auto_scale > 0 {
                                 self.tabs[i].scene.add_annotation_scale_to_objects(
                                     handle,
                                     previous,
-                                    self.annotation_auto_scale as u8,
+                                    self.anno_scale.annotation_auto_scale as u8,
                                 );
                             }
                             self.tabs[i].dirty = true;
@@ -1244,7 +1262,7 @@ impl OpenCADStudio {
 
     fn anno_ranged_value(&self, i: usize, name: &str) -> i16 {
         match name {
-            "ANNOAUTOSCALE" => self.annotation_auto_scale as i16,
+            "ANNOAUTOSCALE" => self.anno_scale.annotation_auto_scale as i16,
             "ANNOALLVISIBLE" => i16::from(self.tabs[i].scene.annotation_all_visible()),
             "MSLTSCALE" => i16::from(self.tabs[i].scene.model_linetype_scaling()),
             "SELECTIONANNODISPLAY" => self.prefs.selection_anno_display,
@@ -1256,7 +1274,7 @@ impl OpenCADStudio {
     fn anno_set_ranged(&mut self, i: usize, name: &str, value: i16) {
         match name {
             "ANNOAUTOSCALE" => {
-                self.annotation_auto_scale = value as i8;
+                self.anno_scale.annotation_auto_scale = value as i8;
                 self.save_config();
             }
             "ANNOALLVISIBLE" => {

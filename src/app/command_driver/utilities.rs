@@ -63,7 +63,7 @@ impl OpenCADStudio {
         let regions = self.tabs[i]
             .active_cmd
             .as_ref()
-            .and_then(|command| command.area_preview_regions());
+            .and_then(|command| command.host_display().and_then(|c| c.area_preview_regions()));
         if let Some(regions) = regions {
             self.tabs[i].scene.set_area_preview_regions(&regions);
         }
@@ -150,7 +150,7 @@ impl OpenCADStudio {
         self.grip_edit.grip_hover = None;
         self.grip_edit.grip_popup = None;
         self.grip_edit.grip_pending = None;
-        self.visibility_popup = None;
+        self.block_dialogs.visibility_popup = None;
         self.table_edit_ui.table_popup = None;
         self.pointer_pulses.hover_dwell = None;
         self.ucs_icon_ui.ucs_grip_drag = None;
@@ -748,7 +748,7 @@ impl OpenCADStudio {
             || !self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .is_some_and(|c| c.is_selection_gathering())
+                .is_some_and(|c| c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()))
         {
             return false;
         }
@@ -776,7 +776,7 @@ impl OpenCADStudio {
         // A pick belongs to this step only; never to a later one.
         let last_pick = self.point_input.last_pick.take();
         let command = self.tabs[self.active_tab].active_cmd.as_ref()?;
-        if !command.is_selection_gathering() {
+        if !command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()) {
             return None;
         }
         let key = &**command as *const dyn crate::command::CadCommand as *const () as usize;
@@ -867,7 +867,7 @@ impl OpenCADStudio {
             return false;
         }
         let tab = &self.tabs[self.active_tab];
-        let Some(command) = tab.active_cmd.as_ref().filter(|c| c.can_defer_viewport_selection()) else {
+        let Some(command) = tab.active_cmd.as_ref().filter(|c| c.selection_entities().is_some_and(|c| c.can_defer_viewport_selection())) else {
             return false;
         };
         let key = &**command as *const dyn crate::command::CadCommand as *const () as usize;
@@ -960,7 +960,7 @@ impl OpenCADStudio {
         report.deferred = false;
         let handles = self.command_selection_handles();
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            let _ = command.on_selection_complete(handles);
+            let _ = command.selection_gathering_mut().map_or(CmdResult::Cancel, |cap| cap.on_selection_complete(handles));
         }
     }
 
@@ -977,7 +977,7 @@ impl OpenCADStudio {
             command.name() == "UCS" && command.entity_pick_options().is_some_and(|c| c.entity_pick_uses_surface_point())
         });
         let dynamic = self.prefs.dynamic_ucs
-            && self.dynamic_ucs_restore.is_none()
+            && self.drafting_settings.dynamic_ucs_restore.is_none()
             && self.point_input.last_point.is_none()
             && command.is_some_and(|command| dynamic_ucs_applies(command.name()));
         let wanted = self.tabs[i].editing_model_space() && (ucs_face_pick || dynamic);
@@ -999,7 +999,7 @@ impl OpenCADStudio {
     ) -> Option<glam::DVec3> {
         let i = self.active_tab;
         if !self.prefs.dynamic_ucs
-            || self.dynamic_ucs_restore.is_some()
+            || self.drafting_settings.dynamic_ucs_restore.is_some()
             || self.point_input.last_point.is_some()
             || !self.tabs[i].editing_model_space()
             || self.tabs[i]
@@ -1024,7 +1024,7 @@ impl OpenCADStudio {
             }
         }
         let saved = self.tabs[i].active_ucs.take();
-        self.dynamic_ucs_restore = Some((self.tabs[i].id, saved));
+        self.drafting_settings.dynamic_ucs_restore = Some((self.tabs[i].id, saved));
         self.tabs[i].active_ucs = Some(ucs);
         self.tabs[i].sync_ucs_to_scene();
         self.push_ucs_to_cmd(i);
@@ -1224,20 +1224,20 @@ impl OpenCADStudio {
             if self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .is_some_and(|command| command.inject_before_entity_pick())
+                .is_some_and(|command| command.pick_injection().is_some_and(|c| c.inject_before_entity_pick()))
             {
                 if let Some(entity) = self.tabs[i].scene.session.document.get_entity(*handle).cloned() {
                     let tab = &mut self.tabs[i];
                     if let Some(command) = tab.active_cmd.as_mut() {
-                        command.inject_picked_entity(entity);
-                        command.inject_picked_from(&tab.scene.session.document);
+                        command.pick_injection_mut().map(|c| c.inject_picked_entity(entity));
+                        command.pick_injection_mut().map(|c| c.inject_picked_from(&tab.scene.session.document));
                     }
                 }
             }
         }
         let selection_entities = match &input {
             StepInput::SelectionComplete(handles)
-                if self.tabs[i].active_cmd.as_ref().is_some_and(|command| command.needs_selection_entities()) => Some(handles),
+                if self.tabs[i].active_cmd.as_ref().is_some_and(|command| command.selection_entities().is_some_and(|c| c.needs_selection_entities())) => Some(handles),
             _ => None,
         };
         if let Some(handles) = selection_entities {
@@ -1267,7 +1267,7 @@ impl OpenCADStudio {
                     .collect()
             };
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                command.inject_selection_entities(entities);
+                command.selection_entities_mut().map(|c| c.inject_selection_entities(entities));
             }
         }
         self.refresh_command_point_pick_context(i);
@@ -1286,8 +1286,8 @@ impl OpenCADStudio {
             let Some(cmd) = self.tabs[i].active_cmd.as_mut() else {
                 return (Task::none(), false);
             };
-            cmd.set_ctrl(ctrl);
-            cmd.set_shift(shift);
+            cmd.modifier_keys_mut().map(|c| c.set_ctrl(ctrl));
+            cmd.modifier_keys_mut().map(|c| c.set_shift(shift));
             let before = typed.then(|| crate::command::step_signature(cmd.as_ref()));
             let res = match input {
                 StepInput::Point(p) => Some(cmd.on_point(p)),
@@ -1298,7 +1298,7 @@ impl OpenCADStudio {
                 }
                 StepInput::EntityPick(h, p) => Some(cmd.on_entity_pick(h, p)),
                 StepInput::StructurePick(h, p) => Some(cmd.object_point_pick_mut().map_or(crate::command::CmdResult::Cancel, |c| c.on_structure_pick(h, p))),
-                StepInput::SelectionComplete(hs) => Some(cmd.on_selection_complete(hs)),
+                StepInput::SelectionComplete(hs) => Some(cmd.selection_gathering_mut().map_or(CmdResult::Cancel, |cap| cap.on_selection_complete(hs))),
                 StepInput::Tangent(o, p) => Some(crate::command::tangent_point(&mut **cmd, o, p)),
                 StepInput::EditorClosed(c) => Some(cmd.on_editor_closed(c)),
                 StepInput::Enter => Some(cmd.on_enter()),
@@ -1878,7 +1878,7 @@ impl OpenCADStudio {
         let gathering = self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.is_selection_gathering());
+            .is_some_and(|c| c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
         if !gathering {
             return None;
         }
@@ -1927,7 +1927,7 @@ impl OpenCADStudio {
                 self.selection_ui.selection_group_pending = true;
                 return Some(Task::none());
             };
-            let remove = self.select_remove_mode;
+            let remove = self.selection_ui.select_remove_mode;
             self.selection_ui.selection_group_named = true;
             self.point_input.last_pick = Some((add.clone(), remove));
             for handle in add {
@@ -1968,7 +1968,7 @@ impl OpenCADStudio {
             };
             self.report_named_selection_left_out(&recall);
             let add = recall.selectable;
-            let remove = self.select_remove_mode;
+            let remove = self.selection_ui.select_remove_mode;
             self.selection_ui.selection_group_named = true;
             self.point_input.last_pick = Some((add.clone(), remove));
             for handle in add {
@@ -2083,7 +2083,7 @@ impl OpenCADStudio {
                     self.tabs[i].scene.deselect_entity(handle);
                 }
             }
-            self.select_remove_mode = false;
+            self.selection_ui.select_remove_mode = false;
             crate::modules::draw::select::set_remove_mode(false);
             self.refresh_properties();
             self.selection_ui.selection_undoing = true;
@@ -2121,8 +2121,8 @@ impl OpenCADStudio {
         // The step's prompt turns to "Remove objects:" and back (the
         // per-message prompt mirror shows it); no separate mode line.
         if let "R" | "REMOVE" | "A" | "ADD" = kw.as_str() {
-            self.select_remove_mode = !matches!(kw.as_str(), "A" | "ADD");
-            crate::modules::draw::select::set_remove_mode(self.select_remove_mode);
+            self.selection_ui.select_remove_mode = !matches!(kw.as_str(), "A" | "ADD");
+            crate::modules::draw::select::set_remove_mode(self.selection_ui.select_remove_mode);
             return Some(Task::none());
         }
 
@@ -2184,7 +2184,7 @@ impl OpenCADStudio {
         // ALL and Previous report a count without groups; Last takes the
         // last object's whole group and counts it, as a pick does.
         self.selection_ui.selection_group_named = !matches!(kw.as_str(), "L" | "LAST");
-        let remove = self.select_remove_mode;
+        let remove = self.selection_ui.select_remove_mode;
         self.point_input.last_pick = Some((add.clone(), remove));
         for h in add {
             if remove {
@@ -2233,7 +2233,7 @@ impl OpenCADStudio {
         };
         open && match tab.active_cmd.as_ref() {
             None => true,
-            Some(command) => command.name() == "SELECT" && command.is_selection_gathering(),
+            Some(command) => command.name() == "SELECT" && command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()),
         }
     }
 
@@ -2292,7 +2292,7 @@ impl OpenCADStudio {
             Some(command) => command,
             None => Box::new(SelectObjectsCommand::routed("SELECT", IMPLIED_PATH_DONE)),
         };
-        let started = command.on_text_input(&word).is_some() && !command.is_selection_gathering();
+        let started = command.on_text_input(&word).is_some() && !command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering());
         if !started {
             if !implied {
                 self.tabs[i].active_cmd = Some(command);
@@ -2378,7 +2378,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn subobject_mode(&self) -> bool {
         let i = self.active_tab;
         self.tabs[i].active_cmd.as_ref().is_some_and(|command| {
-            command.is_selection_gathering()
+            command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())
                 && self.selection_ui.selection_subobject
                     == Some(
                         &**command as *const dyn crate::command::CadCommand as *const () as usize,
@@ -2406,7 +2406,7 @@ impl OpenCADStudio {
         let i = self.active_tab;
         let (gathering, picks_entity, key, keep) = self.tabs[i].active_cmd.as_ref().map(|command| {
             (
-                command.is_selection_gathering(),
+                command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()),
                 command.needs_entity_pick()
                     && command.entity_pick_options().is_none_or(|c| c.typed_point_picks_entity()),
                 &**command as *const dyn crate::command::CadCommand as *const () as usize,
@@ -2524,8 +2524,8 @@ impl OpenCADStudio {
                     .push_info(crate::t!("Specify opposite corner:").as_ref());
                 return Some(Task::none());
             };
-            self.point_input.last_pick = Some((vec![handle], self.select_remove_mode));
-            if self.select_remove_mode {
+            self.point_input.last_pick = Some((vec![handle], self.selection_ui.select_remove_mode));
+            if self.selection_ui.select_remove_mode {
                 self.tabs[i].scene.deselect_entity(handle);
             } else {
                 self.tabs[i].scene.select_entity(handle, false);
@@ -2565,7 +2565,7 @@ impl OpenCADStudio {
         if self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.needs_entity_pick() || c.is_selection_gathering())
+            .is_some_and(|c| c.needs_entity_pick() || c.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()))
         {
             // Explicit `0x<HEX>` handles (emitted by LISP `(command ...)` for
             // enames and selection-set members) unambiguously refer to an entity

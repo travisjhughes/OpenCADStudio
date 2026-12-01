@@ -197,15 +197,6 @@ impl crate::command::CadCommand for ScopeWindowCommand {
     fn prompt(&self) -> String {
         format!("{}  {}", self.name(), crate::t!("Select objects:"))
     }
-    fn is_selection_gathering(&self) -> bool {
-        true
-    }
-    // Windows and picks add up in the selection until Enter, as at any
-    // "Select objects:" prompt.
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> crate::command::CmdResult {
-        self.picked |= !handles.is_empty();
-        crate::command::CmdResult::NeedPoint
-    }
     fn on_point(&mut self, _point: glam::DVec3) -> crate::command::CmdResult {
         crate::command::CmdResult::NeedPoint
     }
@@ -215,6 +206,26 @@ impl crate::command::CadCommand for ScopeWindowCommand {
     fn on_escape(&mut self) -> crate::command::CmdResult {
         self.picked = false;
         self.finish()
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for ScopeWindowCommand {
+    fn is_selection_gathering(&self) -> bool {
+        true
+    }
+    // Windows and picks add up in the selection until Enter, as at any
+    // "Select objects:" prompt.
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> crate::command::CmdResult {
+        self.picked |= !handles.is_empty();
+        crate::command::CmdResult::NeedPoint
     }
 }
 
@@ -398,7 +409,7 @@ impl OpenCADStudio {
                 if layers {
                     return Task::none();
                 }
-                if self.transparent_select.is_some() {
+                if self.selection_ui.transparent_select.is_some() {
                     return self.finish_transparent_select(None);
                 }
                 self.return_to_block_dialog(false);
@@ -413,7 +424,7 @@ impl OpenCADStudio {
                 self.filter_show_layers();
                 // The dialog is gone: a parked command or block dialog comes
                 // back as it does on Close.
-                if self.transparent_select.is_some() {
+                if self.selection_ui.transparent_select.is_some() {
                     return self.finish_transparent_select(None);
                 }
                 self.return_to_block_dialog(false);
@@ -827,7 +838,7 @@ impl OpenCADStudio {
             save_as: None,
             layer_filter: None,
             layer_filter_from: None,
-            for_command: self.transparent_select.clone(),
+            for_command: self.selection_ui.transparent_select.clone(),
             layer_filter_parent: None,
             layer_filter_parents: Vec::new(),
             sample: None,
@@ -1341,7 +1352,7 @@ impl OpenCADStudio {
         let to_set = self.dialogs.filter_dialog.as_ref().is_some_and(|state| {
             state.target == QSelectTarget::Set
                 && state.layer_filter.is_none()
-                && self.transparent_select.is_none()
+                && self.selection_ui.transparent_select.is_none()
                 && !self.block_dialog_waits()
         });
         if to_set {
@@ -1365,7 +1376,7 @@ impl OpenCADStudio {
             return self.send_matches_to_set(state.result, &state.set_name, &found);
         }
         let selected = self.tabs[i].scene.apply_found(found, state.result);
-        if self.transparent_select.is_some() {
+        if self.selection_ui.transparent_select.is_some() {
             return self.finish_transparent_select(Some(selected));
         }
         self.command_line
@@ -1435,7 +1446,7 @@ impl OpenCADStudio {
         let asking = self.tabs[i]
             .active_cmd
             .as_ref()
-            .filter(|running| running.is_selection_gathering())
+            .filter(|running| running.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()))
             .map(|running| {
                 // The name the user knows is the one its prompt starts with
                 // ("ERASE  Select objects:"); a shared picker's own name is
@@ -1456,7 +1467,7 @@ impl OpenCADStudio {
         self.tabs[i].suspended_cmd = self.tabs[i].active_cmd.take();
         self.tabs[i].transparent_resume = true;
         self.tabs[i].scene.clear_preview_wire();
-        self.transparent_select = Some(asking);
+        self.selection_ui.transparent_select = Some(asking);
         if cmd == "FILTER" {
             self.filter_open(None);
             Task::none()
@@ -1469,7 +1480,7 @@ impl OpenCADStudio {
     /// takes the selection it now has; after Cancel it goes on as it was.
     pub(super) fn finish_transparent_select(&mut self, found: Option<usize>) -> Task<Message> {
         let i = self.active_tab;
-        self.transparent_select = None;
+        self.selection_ui.transparent_select = None;
         self.resume_transparent_parent(i);
         let Some(found) = found else {
             return Task::none();
@@ -1519,6 +1530,16 @@ mod tests {
     use crate::app::QSelectMode;
     use document::entities::{Circle, Line};
     use document::types::Vector3;
+
+    /// The filter dialogs' lists scroll with an embedded bar (its own lane),
+    /// so it never floats over the end of a row ("N objects" read "N objec").
+    #[test]
+    fn lists_use_an_embedded_scrollbar_lane() {
+        let d = format!("{:?}", view::lane_direction());
+        assert!(d.starts_with("Vertical("), "{d}");
+        assert!(d.contains("spacing: Some(6.0)"), "{d}");
+        assert!(d.contains("width: 8.0"), "{d}");
+    }
 
     fn app_with_objects() -> (OpenCADStudio, Vec<Handle>) {
         let mut app = OpenCADStudio::new_for_test();
@@ -1829,7 +1850,7 @@ mod tests {
             }
             let command = app.tabs[i].active_cmd.as_mut().expect("picking");
             // Picks add up until Enter.
-            let more = command.on_selection_complete(picked.to_vec());
+            let more = command.selection_gathering_mut().map_or(crate::command::CmdResult::Cancel, |cap| cap.on_selection_complete(picked.to_vec()));
             assert!(matches!(more, crate::command::CmdResult::NeedPoint));
             let result = command.on_enter();
             let _ = app.apply_cmd_result(result);
@@ -2023,7 +2044,7 @@ mod tests {
         assert!(app.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|cmd| cmd.is_selection_gathering()));
+            .is_some_and(|cmd| cmd.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())));
         let _ = app.run_command_line("'FILTER");
         let state = app.dialogs.filter_dialog.as_ref().expect("FILTER opens for ERASE");
         assert_eq!(state.for_command.as_deref(), Some("ERASE"));
@@ -2085,6 +2106,27 @@ mod view {
     };
     use iced::{Background, Border, Element, Fill, Length, Theme};
     use std::borrow::Cow;
+
+    /// Width of the scroll bar lane and the gap between it and the rows.
+    pub(super) const LANE_BAR_W: f32 = 8.0;
+    pub(super) const LANE_GAP: f32 = 6.0;
+
+    /// A list scrolled with an embedded bar: the bar takes its own lane
+    /// beside the rows instead of floating over the end of each row.
+    pub(super) fn lane_scrollable<'a, M: 'a>(
+        content: impl Into<Element<'a, M>>,
+    ) -> iced::widget::Scrollable<'a, M> {
+        scrollable(content).direction(lane_direction())
+    }
+
+    pub(super) fn lane_direction() -> iced::widget::scrollable::Direction {
+        iced::widget::scrollable::Direction::Vertical(
+            iced::widget::scrollable::Scrollbar::new()
+                .width(LANE_BAR_W)
+                .scroller_width(LANE_BAR_W)
+                .spacing(LANE_GAP),
+        )
+    }
 
     const ANY_TYPE: &str = "(Any type)";
     const TYPE_ONLY: &str = "(type only)";
@@ -2628,10 +2670,7 @@ mod view {
                     // The list fills the editor's width, the scroll bar at
                     // its right edge with room kept for it (it sat in a
                     // narrow column beside empty space).
-                    scrollable(ticks.width(Fill).padding(iced::Padding {
-                        right: 12.0,
-                        ..Default::default()
-                    }))
+                    lane_scrollable(ticks.width(Fill))
                     .id(iced::widget::Id::new(SAMPLE_LIST_ID))
                     .width(Fill)
                     .height(if sizing.height == Length::Fill {
@@ -2652,10 +2691,7 @@ mod view {
             // As tall as the rows (B3: the dialog fits its content), up to a
             // limit; a dialog the user made taller gives them the room.
             None => {
-                let list = scrollable(rows.padding(iced::Padding {
-                    right: 12.0,
-                    ..Default::default()
-                }));
+                let list = lane_scrollable(rows);
                 if sizing.height == Length::Fill {
                     list.height(Fill).into()
                 } else {
@@ -2750,12 +2786,9 @@ mod view {
             // A long list scrolls: at its natural size the dialog keeps a
             // modest height, and a dialog made taller gives the list the room
             // (it filled the screen and could not be made smaller).
-            // Room for the scroll bar: it covered the end of each row.
-            let names = names.width(Fill).padding(iced::Padding {
-                right: 12.0,
-                ..Default::default()
-            });
-            live = live.push(scrollable(names).height(if sizing.height == Length::Fill {
+            // The bar has its own lane: it covered the end of each row.
+            let names = names.width(Fill);
+            live = live.push(lane_scrollable(names).height(if sizing.height == Length::Fill {
                 Length::Fill
             } else {
                 Length::Fixed(260.0)
