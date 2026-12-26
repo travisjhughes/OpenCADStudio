@@ -238,6 +238,8 @@ mod layout_saved_without_sheet_tests;
 #[cfg(test)]
 mod paper_sheet_depth_tests;
 #[cfg(test)]
+mod view_nobody_looked_through_tests;
+#[cfg(test)]
 mod hatch_elevation_depth_tests;
 #[cfg(test)]
 mod viewport_areas_tests;
