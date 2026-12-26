@@ -112,3 +112,29 @@ fn compare<'a>(
             .map(|layer| layer.handle),
     );
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::tab_document::TableEntryDelta;
+
+    /// The parts of a step are looked through, whichever names the layer.
+    #[test]
+    fn a_combined_step_names_the_layers_of_its_parts() {
+        let mut layer = Layer::new("E-LITE");
+        layer.handle = Handle::new(0x99);
+        let added = StructureSnapshot::Layers(vec![TableEntryDelta {
+            name: layer.name.clone(),
+            before: None,
+            after: Some(layer),
+        }]);
+        let parts = vec![StructureSnapshot::Objects(Vec::new()), added];
+        let mut found = FxHashSet::default();
+        named_layers(
+            &StructureSnapshot::Combined(parts),
+            &Document::new(),
+            &mut found,
+        );
+        assert!(found.contains(&Handle::new(0x99)) && found.len() == 1);
+    }
+}
