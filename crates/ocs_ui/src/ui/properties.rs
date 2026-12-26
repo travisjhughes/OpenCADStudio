@@ -3603,3 +3603,29 @@ fn tag_picker(quick: bool, message: Message) -> Message {
         other => other,
     }
 }
+
+#[cfg(test)]
+mod template_exceptions_tests {
+    use super::*;
+
+    /// The number of clicks near the right end of the row that ask for the way
+    /// back to the template.
+    fn asks(value: &str) -> usize {
+        let mut ui = iced_test::simulator::Simulator::with_size(
+            iced::Settings::default(),
+            (300.0, 40.0),
+            render_template_exceptions_row("Template exceptions", value),
+        );
+        ui.point_at(iced::Point::new(288.0, 12.0));
+        let _ = ui.simulate(iced_test::simulator::click());
+        ui.into_messages()
+            .filter(|message| matches!(message, Message::Prop(PropMsg::BackToViewTemplate)))
+            .count()
+    }
+
+    #[test]
+    fn the_way_back_is_there_only_with_exceptions() {
+        assert_eq!(asks("3"), 1);
+        assert_eq!(asks("0"), 0);
+    }
+}

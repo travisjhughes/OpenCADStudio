@@ -69,3 +69,56 @@ pub(super) fn marked<'a>(
         kit::TipPosition::Top,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tip_names_only_what_the_cell_shows() {
+        let exceptions = [Property::Frozen, Property::Color, Property::Lineweight];
+        let look = [Property::Color, Property::Linetype, Property::Lineweight];
+        assert_eq!(
+            exception_tip(&exceptions, &look).as_deref(),
+            Some("Differs from the view template: Color, Lineweight")
+        );
+        assert_eq!(
+            exception_tip(&exceptions, &[Property::Frozen]).as_deref(),
+            Some("Differs from the view template: Freeze")
+        );
+        assert_eq!(exception_tip(&exceptions, &[Property::Linetype]), None);
+        assert_eq!(exception_tip(&[], &look), None);
+    }
+
+    #[test]
+    fn every_exception_has_a_cell_in_and_out_of_the_viewport() {
+        let outside = colour_cell_shows(false);
+        for property in Property::ALL {
+            let own_cell = property == Property::Frozen;
+            assert_ne!(outside.contains(&property), own_cell, "{property:?}");
+        }
+        assert_eq!(colour_cell_shows(true), [Property::Color]);
+    }
+
+    /// The dot lies over the cell, which must still take the click.
+    #[test]
+    fn a_marked_cell_keeps_its_size_and_its_click() {
+        let cell = || {
+            iced::widget::button("Cell")
+                .width(80)
+                .height(20)
+                .on_press(Message::Noop)
+        };
+        let bounds = |exceptions: &[Property]| {
+            let marked = marked(cell(), exceptions, &[Property::Color]);
+            let mut ui = iced_test::simulator(marked);
+            let text = ui.find("Cell").unwrap().bounds();
+            // In the corner, where the dot is.
+            ui.point_at(iced::Point::new(77.0, 3.0));
+            let _ = ui.simulate(iced_test::simulator::click());
+            (text, ui.into_messages().count())
+        };
+        assert_eq!(bounds(&[Property::Color]), bounds(&[]));
+        assert_eq!(bounds(&[Property::Color]).1, 1);
+    }
+}
