@@ -1713,7 +1713,20 @@ impl Scene {
         name: &str,
         base: glam::DVec3,
     ) -> Result<Vec<Handle>, String> {
-        let (_, handles) = self.define_block_from_owned_entities_with_bump(entities, name, base, true)?;
+        let (_, handles) = self.define_block_from_owned_entities_with_bump(entities, name, base, true, false)?;
+        Ok(handles)
+    }
+
+    /// [`Self::define_block_from_owned_entities`] that leaves the solids
+    /// unmeshed: they are marked pending, and the caller has them meshed
+    /// together (`finish_pending_meshes`, or the background job).
+    pub fn define_block_with_pending_solids(
+        &mut self,
+        entities: Vec<EntityType>,
+        name: &str,
+        base: glam::DVec3,
+    ) -> Result<Vec<Handle>, String> {
+        let (_, handles) = self.define_block_from_owned_entities_with_bump(entities, name, base, true, true)?;
         Ok(handles)
     }
 
@@ -1723,7 +1736,7 @@ impl Scene {
         name: &str,
         base: glam::DVec3,
     ) -> Result<(Handle, Vec<Handle>), String> {
-        self.define_block_from_owned_entities_with_bump(entities, name, base, false)
+        self.define_block_from_owned_entities_with_bump(entities, name, base, false, false)
     }
 
     fn define_block_from_owned_entities_with_bump(
@@ -1732,6 +1745,7 @@ impl Scene {
         name: &str,
         base: glam::DVec3,
         bump: bool,
+        defer_solids: bool,
     ) -> Result<(Handle, Vec<Handle>), String> {
         let name = name.trim();
         if name.is_empty() {
@@ -1765,7 +1779,15 @@ impl Scene {
         self.session.close_block_definition(br_handle, name)?;
         // Solids, surfaces and meshes of a definition draw through their
         // instanced block meshes, which only a tessellation pass creates.
-        self.refresh_meshes_for_handles(&entity_handles);
+        if defer_solids {
+            let (pending, now): (Vec<Handle>, Vec<Handle>) = entity_handles
+                .iter()
+                .partition(|&&handle| self.solid_can_wait(handle));
+            self.models.pending_meshes.extend(pending);
+            self.refresh_meshes_for_handles(&now);
+        } else {
+            self.refresh_meshes_for_handles(&entity_handles);
+        }
         if bump {
             let changes: Vec<(Handle, ChangeKind)> = entity_handles
                 .iter()
