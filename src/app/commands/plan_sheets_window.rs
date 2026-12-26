@@ -120,3 +120,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: AREA_PICKED,
     start: area_picked,
 });
+
+#[cfg(test)]
+#[path = "plan_sheets_window_tests.rs"]
+mod tests;

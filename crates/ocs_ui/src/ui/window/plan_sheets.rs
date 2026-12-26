@@ -455,3 +455,20 @@ pub fn view<'a>(state: &'a State, sizing: ModalSizing) -> Element<'a, Message> {
     .style(pl::window)
     .into()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::without_command;
+
+    #[test]
+    fn a_message_of_the_command_reads_as_a_sentence_in_the_window() {
+        for (error, shown) in [
+            ("PLANSHEETS: the margins leave", "The margins leave"),
+            ("PLANSHEETS: \"x\" is not", "\"x\" is not"),
+            ("Enter a name.", "Enter a name."),
+            ("", ""),
+        ] {
+            assert_eq!(without_command(error), shown);
+        }
+    }
+}
