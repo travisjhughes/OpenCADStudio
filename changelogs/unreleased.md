@@ -25,6 +25,8 @@
 
 ## Fixes for scripts, plots and damaged files
 
+- **Dynamic input:** a polar point such as `@1.5<-12` keeps its `<` on keyboards that type it with Shift. `MOVE`, `STRETCH` and `CIRCLE` took it as the temporary Center snap and went to another point without a word (#5997).
+- A drawing written by a script, with its objects on map coordinates and its view left at the origin, opens on its objects instead of an empty screen (#5998).
 - **`--serve`:** plugins are served while no request comes in over stdin, and the new operation `plugin_wait` waits until they have drawn, so the first `plot` after opening a drawing or `OOPS` has their graphics (#5940).
 - A corridor or a station command no longer gives the stations of an undrawn transition between two curves (a compound Bloss, for example) to the line after it. The stations count on from its stored length, or are refused when that is not known (#5941).
 - **Plugins:** a field of a dialog or panel can be marked as wrong or missing (`DialogValue::Invalid`, API v103, #5931), and a list scrolls to a given row (`DialogValue::ScrollToRow`, API v103, #5933). A plugin's panel can be dragged as wide as the Layers panel (#5930), and Properties follows a selection made by a plugin (#5929).

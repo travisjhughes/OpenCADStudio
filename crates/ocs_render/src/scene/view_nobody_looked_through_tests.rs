@@ -7,6 +7,10 @@ const CENTRE: (f64, f64) = (118_050.0, 432_025.0);
 /// A model of one line on map coordinates, in a file whose view stands
 /// `aside` of the line's centre and is 40 units high.
 fn opened(aside: f64, measured: bool) -> Scene {
+    opened_with(aside, measured, None)
+}
+
+fn opened_with(aside: f64, measured: bool, waiting: Option<Handle>) -> Scene {
     let mut scene = Scene::new();
     let line = Line::from_points(Vector3::new(118_000.0, 432_000.0, 0.0), Vector3::new(118_100.0, 432_050.0, 0.0));
     scene.add_entity(EntityType::Line(line));
@@ -18,6 +22,7 @@ fn opened(aside: f64, measured: bool) -> Scene {
     view.view_target = Vector3::new(CENTRE.0 + aside, CENTRE.1, 0.0);
     view.view_height = 40.0;
     document.vports.add_or_replace(view);
+    scene.models.pending_meshes.extend(waiting);
     scene.restore_saved_camera();
     scene.fit_a_view_nobody_looked_through();
     scene
@@ -42,5 +47,12 @@ fn a_view_on_the_model_stays() {
 #[test]
 fn a_view_saved_beside_a_measured_model_stays() {
     let aside = distance_to_the_line(&opened(-118_050.0, true));
+    assert!(aside > 100_000.0, "{aside}");
+}
+
+/// The view may be on a solid that is still being meshed.
+#[test]
+fn a_view_stays_while_a_solid_is_being_meshed() {
+    let aside = distance_to_the_line(&opened_with(-118_050.0, false, Some(Handle::new(0x500))));
     assert!(aside > 100_000.0, "{aside}");
 }

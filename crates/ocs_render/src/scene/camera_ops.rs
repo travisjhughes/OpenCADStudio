@@ -1958,7 +1958,12 @@ impl Scene {
         let header = &self.session.document.header;
         let (low, high) = (header.model_space_extents_min, header.model_space_extents_max);
         let was_measured = low.x < high.x || low.y < high.y;
-        if was_measured || self.session.current_layout != "Model" {
+        // A solid still being meshed is not in the measure below, and the view
+        // may be on it.
+        if was_measured
+            || self.has_pending_meshes()
+            || self.session.current_layout != "Model"
+        {
             return;
         }
         let Some((min, max)) = self.model_space_extents_exact() else {
