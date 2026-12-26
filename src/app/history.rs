@@ -1,6 +1,7 @@
 pub(super) mod memory;
 mod layout_switch;
 mod record_changes;
+mod template_layers;
 
 use super::{
     tab_document::{
@@ -187,6 +188,7 @@ impl OpenCADStudio {
                 delta.view = Some(Box::new(self.tabs[i].scene.view_state.camera.borrow().clone()));
             }
             self.follow_text_edits(i, delta);
+            self.follow_view_templates(i, delta);
         }
         // Only what a running command changes joins its run. A change made
         // after the command ended, before the message boundary closes the

@@ -15550,6 +15550,7 @@ view-templates =
     .made = VIEWTEMPLATE: δημιουργήθηκε το "__ocs_fmt_0__", κανόνες: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: το "__ocs_fmt_0__" δεν είναι κλίμακα.
     .updated = VIEWTEMPLATE: θύρες προβολής που ενημερώθηκαν: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: νέα επίπεδα που ταιριάζουν με τους κανόνες των προτύπων προβολής: __ocs_fmt_0__. Το VIEWTEMPLATE UPDATE τους εφαρμόζει.
     .follow = VIEWTEMPLATE: θύρες προβολής που ακολουθούν το "__ocs_fmt_1__": __ocs_fmt_0__, ρυθμίσεις που αντικαταστάθηκαν: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: θύρες προβολής που αποσυνδέθηκαν: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: το "__ocs_fmt_0__" διαγράφηκε, θύρες προβολής που αποσυνδέθηκαν: __ocs_fmt_1__.

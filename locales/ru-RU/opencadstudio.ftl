@@ -15555,6 +15555,7 @@ view-templates =
     .made = VIEWTEMPLATE: создан шаблон «__ocs_fmt_0__», правил: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: «__ocs_fmt_0__» — не масштаб.
     .updated = VIEWTEMPLATE: обновлено видовых экранов: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: новых слоёв, подходящих под правила шаблонов вида: __ocs_fmt_0__. VIEWTEMPLATE UPDATE применит правила.
     .follow = VIEWTEMPLATE: видовых экранов, связанных с «__ocs_fmt_1__»: __ocs_fmt_0__, заменено настроек: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: отвязано видовых экранов: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: шаблон «__ocs_fmt_0__» удалён, отвязано видовых экранов: __ocs_fmt_1__.

@@ -15550,6 +15550,7 @@ view-templates =
     .made = VIEWTEMPLATE: “__ocs_fmt_0__” criado com __ocs_fmt_1__ regra(s).
     .not-a-scale = VIEWTEMPLATE: “__ocs_fmt_0__” não é uma escala.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) atualizada(s).
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ nova(s) camada(s) corresponde(m) às regras dos modelos de vista. VIEWTEMPLATE UPDATE as aplica.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) seguem “__ocs_fmt_1__”, __ocs_fmt_2__ configuração(ões) substituída(s).
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) desvinculada(s).
     .deleted = VIEWTEMPLATE: “__ocs_fmt_0__” excluído, __ocs_fmt_1__ viewport(s) desvinculada(s).

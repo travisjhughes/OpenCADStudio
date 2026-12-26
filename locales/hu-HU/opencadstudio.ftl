@@ -15528,6 +15528,7 @@ view-templates =
     .made = VIEWTEMPLATE: „__ocs_fmt_0__” létrehozva __ocs_fmt_1__ szabállyal.
     .not-a-scale = VIEWTEMPLATE: „__ocs_fmt_0__” nem méretarány.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ nézetablak frissítve.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ új fólia illeszkedik a nézetsablonok szabályaira. A VIEWTEMPLATE UPDATE alkalmazza őket.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ nézetablak követi: „__ocs_fmt_1__”, __ocs_fmt_2__ beállítás lecserélve.
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ nézetablak leválasztva.
     .deleted = VIEWTEMPLATE: „__ocs_fmt_0__” törölve, __ocs_fmt_1__ nézetablak leválasztva.

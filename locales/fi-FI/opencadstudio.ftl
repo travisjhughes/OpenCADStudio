@@ -15547,6 +15547,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" luotu, sääntöjä: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" ei ole mittakaava.
     .updated = VIEWTEMPLATE: päivitettyjä näkymiä: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: näkymämallien sääntöihin sopivia uusia tasoja: __ocs_fmt_0__. VIEWTEMPLATE UPDATE ottaa säännöt käyttöön.
     .follow = VIEWTEMPLATE: mallia "__ocs_fmt_1__" seuraavia näkymiä: __ocs_fmt_0__, korvattuja asetuksia: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: irrotettuja näkymiä: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" poistettu, irrotettuja näkymiä: __ocs_fmt_1__.

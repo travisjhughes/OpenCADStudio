@@ -52,6 +52,13 @@ impl Scene {
         self.finish_view_template(id, &linked, outcome)
     }
 
+    /// Applies the templates to `layers`, which a command added or renamed.
+    pub fn follow_view_templates(&mut self, layers: &FxHashSet<Handle>) -> Outcome {
+        let outcome = templates::follow_layers(&mut self.session.document, layers);
+        self.redraw_view_template(&outcome);
+        outcome
+    }
+
     /// The scale of the template, after its layers, and the redraw.
     fn finish_view_template(
         &mut self,

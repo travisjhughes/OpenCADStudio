@@ -15541,6 +15541,7 @@ view-templates =
     .made = VIEWTEMPLATE: ສ້າງ "__ocs_fmt_0__" ແລ້ວ, ກົດ: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" ບໍ່ແມ່ນມາດຕາສ່ວນ.
     .updated = VIEWTEMPLATE: ວິວພອດທີ່ອັບເດດແລ້ວ: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: ເລເຢີໃໝ່ທີ່ກົງກັບກົດຂອງແມ່ແບບມຸມມອງ: __ocs_fmt_0__. VIEWTEMPLATE UPDATE ຈະນຳໃຊ້ກົດ.
     .follow = VIEWTEMPLATE: ວິວພອດທີ່ຕິດຕາມ "__ocs_fmt_1__": __ocs_fmt_0__, ການຕັ້ງຄ່າທີ່ຖືກແທນທີ່: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: ວິວພອດທີ່ຍົກເລີກການເຊື່ອມຕໍ່: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: ລຶບ "__ocs_fmt_0__" ແລ້ວ, ວິວພອດທີ່ຍົກເລີກການເຊື່ອມຕໍ່: __ocs_fmt_1__.

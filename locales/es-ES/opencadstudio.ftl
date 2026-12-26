@@ -15550,6 +15550,7 @@ view-templates =
     .made = VIEWTEMPLATE: «__ocs_fmt_0__» creada con __ocs_fmt_1__ regla(s).
     .not-a-scale = VIEWTEMPLATE: «__ocs_fmt_0__» no es una escala.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ ventana(s) gráfica(s) actualizada(s).
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ capa(s) nueva(s) coincide(n) con las reglas de las plantillas de vista. VIEWTEMPLATE UPDATE las aplica.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ ventana(s) gráfica(s) siguen «__ocs_fmt_1__», __ocs_fmt_2__ ajuste(s) reemplazado(s).
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ ventana(s) gráfica(s) desvinculada(s).
     .deleted = VIEWTEMPLATE: «__ocs_fmt_0__» eliminada, __ocs_fmt_1__ ventana(s) gráfica(s) desvinculada(s).

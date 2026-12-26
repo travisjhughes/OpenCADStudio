@@ -15549,6 +15549,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" made with __ocs_fmt_1__ rule(s).
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" is not a scale.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) updated.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ new layer(s) match the rules of view templates. VIEWTEMPLATE UPDATE applies them.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) follow "__ocs_fmt_1__", __ocs_fmt_2__ setting(s) replaced.
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ viewport(s) unlinked.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" deleted, __ocs_fmt_1__ viewport(s) unlinked.

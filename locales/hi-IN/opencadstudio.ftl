@@ -15534,6 +15534,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" बनाया गया, नियम: __ocs_fmt_1__।
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" स्केल नहीं है।
     .updated = VIEWTEMPLATE: अपडेट किए गए व्यूपोर्ट: __ocs_fmt_0__।
+    .waiting = VIEWTEMPLATE: व्यू टेम्पलेट के नियमों से मेल खाने वाली नई लेयर: __ocs_fmt_0__। VIEWTEMPLATE UPDATE नियम लागू करता है।
     .follow = VIEWTEMPLATE: "__ocs_fmt_1__" का अनुसरण करने वाले व्यूपोर्ट: __ocs_fmt_0__, बदली गई सेटिंग: __ocs_fmt_2__।
     .unlinked = VIEWTEMPLATE: अनलिंक किए गए व्यूपोर्ट: __ocs_fmt_0__।
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" हटाया गया, अनलिंक किए गए व्यूपोर्ट: __ocs_fmt_1__।

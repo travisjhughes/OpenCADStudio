@@ -15515,6 +15515,7 @@ view-templates =
     .made = VIEWTEMPLATE：已创建“__ocs_fmt_0__”，包含 __ocs_fmt_1__ 条规则。
     .not-a-scale = VIEWTEMPLATE：“__ocs_fmt_0__”不是比例。
     .updated = VIEWTEMPLATE：已更新 __ocs_fmt_0__ 个视口。
+    .waiting = VIEWTEMPLATE：__ocs_fmt_0__ 个新图层符合视图模板的规则。VIEWTEMPLATE UPDATE 可应用这些规则。
     .follow = VIEWTEMPLATE：__ocs_fmt_0__ 个视口跟随“__ocs_fmt_1__”，已替换 __ocs_fmt_2__ 项设置。
     .unlinked = VIEWTEMPLATE：已取消 __ocs_fmt_0__ 个视口的链接。
     .deleted = VIEWTEMPLATE：已删除“__ocs_fmt_0__”，已取消 __ocs_fmt_1__ 个视口的链接。

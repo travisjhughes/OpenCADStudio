@@ -10356,6 +10356,7 @@ pub(super) fn message_attribute(source: &str) -> Option<(&'static str, &'static 
         "VIEWTEMPLATE: \"{name}\" made with {count} rule(s)." => Some(("view-templates", "made")),
         "VIEWTEMPLATE: \"{scale}\" is not a scale." => Some(("view-templates", "not-a-scale")),
         "VIEWTEMPLATE: {count} viewport(s) updated." => Some(("view-templates", "updated")),
+        "VIEWTEMPLATE: {count} new layer(s) match the rules of view templates. VIEWTEMPLATE UPDATE applies them." => Some(("view-templates", "waiting")),
         "VIEWTEMPLATE: {count} viewport(s) follow \"{name}\", {replaced} setting(s) replaced." => Some(("view-templates", "follow")),
         "VIEWTEMPLATE: {count} viewport(s) unlinked." => Some(("view-templates", "unlinked")),
         "VIEWTEMPLATE: \"{name}\" deleted, {count} viewport(s) unlinked." => Some(("view-templates", "deleted")),
