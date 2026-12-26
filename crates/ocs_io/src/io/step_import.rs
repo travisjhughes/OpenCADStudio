@@ -527,14 +527,12 @@ fn read_bodies(doc: &Doc, ids: &[u64]) -> HashMap<u64, Vec<StepBody>> {
         .copied()
         .filter(|&id| body_kind(doc.kind(id)).is_some())
         .collect();
-    let read = |&id: &u64| (id, item_bodies(doc, id));
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        use rayon::prelude::*;
-        items.par_iter().with_max_len(1).map(read).collect()
-    }
-    #[cfg(target_arch = "wasm32")]
-    items.iter().map(read).collect()
+    use crate::par::prelude::*;
+    items
+        .par_iter()
+        .with_max_len(1)
+        .map(|&id| (id, item_bodies(doc, id)))
+        .collect()
 }
 
 /// Whether a representation item of `kind` is a body, and then whether it is

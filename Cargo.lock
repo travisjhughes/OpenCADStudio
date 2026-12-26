@@ -5055,7 +5055,6 @@ dependencies = [
  "ocs_session",
  "ocs_solid",
  "opencaddocument",
- "rayon",
  "resvg",
  "rustc-hash 2.1.3",
  "semver",

@@ -107,13 +107,8 @@ fn placed_insert(block: &str, placement: &[[f64; 4]; 3]) -> EntityType {
 /// `each` of `items` in their order, on every core where the platform has
 /// threads.
 fn side_by_side<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync + Send) -> Vec<R> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        use rayon::prelude::*;
-        items.par_iter().with_max_len(1).map(each).collect()
-    }
-    #[cfg(target_arch = "wasm32")]
-    items.iter().map(each).collect()
+    use crate::par::prelude::*;
+    items.par_iter().with_max_len(1).map(each).collect()
 }
 
 /// A body of a STEP file as a solid in the file's colours.
