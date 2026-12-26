@@ -686,6 +686,7 @@ impl OpenCADStudio {
         // left are not meshed on this thread.
         let deferred = std::mem::take(&mut caches.deferred_meshes);
         self.tabs[i].scene.models.pending_meshes = deferred.iter().copied().collect();
+        self.tabs[i].scene.models.early_block_mesh = caches.early_block_mesh.take();
         // The caches hold the meshes at the default VSEDGESMOOTH.
         self.tabs[i].scene.display_settings.edge_smooth = crate::entities::mesh::DEFAULT_EDGE_SMOOTH;
         self.tabs[i].scene.set_edge_smooth(self.theme.model_space.edge_smooth);

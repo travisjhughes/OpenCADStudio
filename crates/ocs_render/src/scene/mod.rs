@@ -2566,6 +2566,8 @@ pub struct DerivedCaches {
     /// Solids the open did not mesh, largest first: built off the UI thread
     /// after the drawing shows ([`build_deferred_mesh`]).
     pub deferred_meshes: Vec<Handle>,
+    /// One block solid already started on the loader, if it is still running.
+    pub early_block_mesh: Option<EarlyBlockMesh>,
     /// Non-graphical DWG object relationships and Drawing-property rows.
     /// Prepared during file open so entity selection/deselection never scans
     /// the complete object store on the UI thread.
@@ -2686,6 +2688,42 @@ pub struct DeferredMeshJob {
     pub entity: EntityType,
     pub color: [f32; 4],
     pub key: u64,
+    early: Option<EarlyBlockMesh>,
+}
+
+/// A solid in a block also contributes snaps to its references' wires. Give
+/// one such solid a head start while the loader prepares the other geometry.
+/// The first view never waits for it. If it is late, the usual background
+/// job takes over the same work, including its stale-result checks.
+#[derive(Debug, Clone)]
+pub struct EarlyBlockMesh {
+    handle: Handle,
+    color: [f32; 4],
+    receiver: Arc<std::sync::Mutex<std::sync::mpsc::Receiver<DeferredMesh>>>,
+}
+
+impl EarlyBlockMesh {
+    fn start(job: DeferredMeshJob, settings: MeshBuildSettings) -> Option<Self> {
+        let handle = job.handle;
+        let color = job.color;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::Builder::new()
+            .name("open-block-mesh".into())
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || {
+                let _ = sender.send(build_deferred_mesh(&job, settings));
+            })
+            .ok()?;
+        Some(Self {
+            handle,
+            color,
+            receiver: Arc::new(std::sync::Mutex::new(receiver)),
+        })
+    }
+
+    fn ready(&self) -> Option<DeferredMesh> {
+        self.receiver.try_lock().ok()?.try_recv().ok()
+    }
 }
 
 /// The display settings a solid's mesh is built at.
@@ -2709,6 +2747,17 @@ pub struct DeferredMesh {
 /// tessellation runs here; materials and the render frame are applied when the
 /// scene installs it ([`Scene::install_deferred_meshes`]).
 pub fn build_deferred_mesh(job: &DeferredMeshJob, settings: MeshBuildSettings) -> DeferredMesh {
+    if let Some(early) = &job.early {
+        if let Some(built) = early.receiver.lock().ok().and_then(|rx| rx.recv().ok()) {
+            if built.handle == job.handle
+                && built.key == job.key
+                && built.settings == settings
+                && early.color == job.color
+            {
+                return built;
+            }
+        }
+    }
     let mesh = crate::scene::convert::solid3d_tess::tessellate_volume(
         &job.entity,
         job.color,
@@ -2756,11 +2805,13 @@ impl Scene {
             };
             let key = crate::entities::solid3d::acis_data_key(acis);
             let color = self.render_style(entity).0;
+            let early = self.models.early_block_mesh.take_if(|job| job.handle == handle);
             jobs.push(DeferredMeshJob {
                 handle,
                 entity: entity.clone(),
                 color,
                 key,
+                early,
             });
             self.models.pending_meshes.insert(handle);
         }
@@ -2821,7 +2872,8 @@ impl Scene {
             .collect();
         let now = self.mesh_build_settings();
         let base_dir = self.models.material_base_dir.clone();
-        let mut installed = 0usize;
+        let mut installed = Vec::new();
+        let mut block_owners = HashSet::default();
         for item in built {
             if !self.models.pending_meshes.remove(&item.handle) {
                 continue;
@@ -2872,16 +2924,15 @@ impl Scene {
             } else {
                 mesh.prepare_instance_source(item.handle);
                 self.models.block_meshes.insert(item.handle, mesh);
+                block_owners.insert(entity.common().owner_handle);
             }
-            installed += 1;
+            installed.push((item.handle, ChangeKind::Modified));
         }
-        if installed > 0 {
-            // The boxes moved from the vertices to the meshes: extents and
-            // picking read them again.
-            *self.caches.entity_index_cache.borrow_mut() = None;
-            self.show_arrived(Self::bump_geometry);
+        let count = installed.len();
+        if count > 0 {
+            self.show_arrived(|scene| scene.redraw_arrived_meshes(installed, block_owners));
         }
-        installed
+        count
     }
 
     /// Redraws with what came in from the background (meshes, the points of a
@@ -3025,7 +3076,7 @@ pub fn build_derived_caches_impl(
         progress(4000);
     }
     let (local_center, local_extent_max) = cluster_extent_from_centers(centers, &doc.header);
-    let (mesh_handles, deferred_meshes) = split_open_meshes(doc, mesh_handles, defer_heavy_solids);
+    let (mesh_handles, mut deferred_meshes) = split_open_meshes(doc, mesh_handles, defer_heavy_solids);
     for &handle in &deferred_meshes {
         if let Some(acis) = doc.get_entity(handle).and_then(deferrable_acis) {
             crate::entities::bounds::defer_acis_box(acis);
@@ -3037,6 +3088,55 @@ pub fn build_derived_caches_impl(
     // `synced_hatch_models` re-runs `render_style` per-frame anyway so
     // the per-layout adaptation kicks in later regardless).
     const LOAD_BG: [f32; 4] = [33.0 / 255.0, 40.0 / 255.0, 48.0 / 255.0, 1.0];
+
+    // FACETRES biases one shared chordal tolerance for all solids.
+    // Top-level (layout-owned) solids are offset into the render frame; block
+    // definition solids keep block-local coords for per-INSERT instancing. (#123)
+    let facet_res = doc.header.facet_resolution;
+    let chordal_deflection = crate::entities::solid3d::display_deflection(&doc.header, facet_res);
+    let isolines = crate::entities::solid3d::clamp_header_isolines(doc.header.isolines);
+    // Real layout blocks come from the Layout objects' block_record handles —
+    // `BlockRecord::is_layout()` is unreliable here (it flags ordinary blocks).
+    let layout_blocks: std::collections::HashSet<Handle> = doc
+        .objects
+        .values()
+        .filter_map(|o| match o {
+            document::objects::ObjectType::Layout(l) if !l.block_record.is_null() => {
+                Some(l.block_record)
+            }
+            _ => None,
+        })
+        .collect();
+    // Leave the inline byte budget alone. Only a block solid can force a
+    // large reference to expand again for its snap points. Start at most
+    // one per open and let the normal queue handle all of the others.
+    let mut early_block_mesh = if cfg!(target_arch = "wasm32") {
+        None
+    } else {
+        let job = deferred_meshes.iter().find_map(|&handle| {
+            let entity = doc.get_entity(handle)?;
+            let owner = entity.common().owner_handle;
+            if owner.is_null() || layout_blocks.contains(&owner) {
+                return None;
+            }
+            let key = crate::entities::solid3d::acis_data_key(deferrable_acis(entity)?);
+            let (raw, ..) = view::render::render_style_for(doc, entity);
+            Some(DeferredMeshJob {
+                handle,
+                entity: entity.clone(),
+                color: view::render::adapt_to_bg(raw, LOAD_BG),
+                key,
+                early: None,
+            })
+        });
+        let settings = MeshBuildSettings {
+            facet_res,
+            chordal_deflection,
+            isolines,
+            edge_smooth: crate::entities::mesh::DEFAULT_EDGE_SMOOTH,
+        };
+        job.and_then(|job| EarlyBlockMesh::start(job, settings))
+    };
 
     let detail_total = hatch_handles
         .len()
@@ -3110,41 +3210,20 @@ pub fn build_derived_caches_impl(
         })
         .collect();
 
-    // FACETRES biases one shared chordal tolerance for all solids.
-    // Top-level (layout-owned) solids are offset into the render frame; block
-    // definition solids keep block-local coords for per-INSERT instancing. (#123)
-    let facet_res = doc.header.facet_resolution;
-    let chordal_deflection = crate::entities::solid3d::display_deflection(&doc.header, facet_res);
-    let isolines = crate::entities::solid3d::clamp_header_isolines(doc.header.isolines);
-    // Real layout blocks come from the Layout objects' block_record handles —
-    // `BlockRecord::is_layout()` is unreliable here (it flags ordinary blocks).
-    let layout_blocks: std::collections::HashSet<Handle> = doc
-        .objects
-        .values()
-        .filter_map(|o| match o {
-            document::objects::ObjectType::Layout(l) if !l.block_record.is_null() => {
-                Some(l.block_record)
-            }
-            _ => None,
-        })
-        .collect();
-    // Largest first, one solid per task: the slowest bodies start at once.
-    let built: Vec<(Handle, MeshLodSet, bool)> = mesh_handles
-        .par_iter()
-        .with_max_len(1)
-        .filter_map(|&handle| {
-            let e = doc.get_entity(handle)?;
-            let (raw, ..) = view::render::render_style_for(doc, e);
-            let color = view::render::adapt_to_bg(raw, LOAD_BG);
-            let material = crate::scene::model::material_model::resolve_material_with_base(
-                doc,
-                e,
-                color,
-                None,
-                material_base_dir,
-            );
-            let top_level = layout_blocks.contains(&e.common().owner_handle);
-            let result = crate::scene::convert::solid3d_tess::tessellate_volume(
+    let build_mesh = |handle: Handle, ready: Option<MeshLodSet>| {
+        let e = doc.get_entity(handle)?;
+        let (raw, ..) = view::render::render_style_for(doc, e);
+        let color = view::render::adapt_to_bg(raw, LOAD_BG);
+        let material = crate::scene::model::material_model::resolve_material_with_base(
+            doc,
+            e,
+            color,
+            None,
+            material_base_dir,
+        );
+        let top_level = layout_blocks.contains(&e.common().owner_handle);
+        let mesh = ready.or_else(|| {
+            crate::scene::convert::solid3d_tess::tessellate_volume(
                 e,
                 color,
                 facet_res,
@@ -3154,31 +3233,34 @@ pub fn build_derived_caches_impl(
                 // these meshes rebuilds them at another (`Scene::set_edge_smooth`).
                 crate::entities::mesh::DEFAULT_EDGE_SMOOTH,
             )
-            .map(|mut mesh| {
-                // The mesh's box is the solid's extents: kept, the extents and the
-                // entity index need no B-rep read of their own.
-                let acis = match e {
-                    EntityType::Solid3D(solid) => Some(&solid.acis_data),
-                    EntityType::Surface(surface) => Some(&surface.acis_data),
-                    _ => None,
-                };
-                if let Some(acis) = acis {
-                    let ([x0, y0, x1, y1], [z0, z1]) = (mesh.world_aabb, mesh.z_aabb);
-                    crate::entities::bounds::remember_acis_box(
-                        acis,
-                        [x0 as f64, y0 as f64, z0 as f64],
-                        [x1 as f64, y1 as f64, z1 as f64],
-                    );
-                }
-                material.apply_to_with_face_overrides(&mut mesh, doc, material_base_dir);
-                crate::scene::model::visual_style_model::apply_mesh_visual_style(&mut mesh, doc, e);
-                let mesh = if top_level {
-                    offset_mesh_lod_set(mesh)
-                } else {
-                    mesh
-                };
-                (handle, mesh, top_level)
-            });
+        });
+        mesh.map(|mut mesh| {
+            // The mesh's box is the solid's extents: kept, the extents and the
+            // entity index need no B-rep read of their own.
+            if let Some(acis) = deferrable_acis(e) {
+                let ([x0, y0, x1, y1], [z0, z1]) = (mesh.world_aabb, mesh.z_aabb);
+                crate::entities::bounds::remember_acis_box(
+                    acis,
+                    [x0 as f64, y0 as f64, z0 as f64],
+                    [x1 as f64, y1 as f64, z1 as f64],
+                );
+            }
+            material.apply_to_with_face_overrides(&mut mesh, doc, material_base_dir);
+            crate::scene::model::visual_style_model::apply_mesh_visual_style(&mut mesh, doc, e);
+            let mesh = if top_level {
+                offset_mesh_lod_set(mesh)
+            } else {
+                mesh
+            };
+            (handle, mesh, top_level)
+        })
+    };
+    // Largest first, one solid per task: the slowest bodies start at once.
+    let mut built: Vec<(Handle, MeshLodSet, bool)> = mesh_handles
+        .par_iter()
+        .with_max_len(1)
+        .filter_map(|&handle| {
+            let result = build_mesh(handle, None);
             let done = detail_done.fetch_add(1, Ordering::Relaxed) + 1;
             if done & 0xff == 0 || done == detail_total {
                 report_detail(done);
@@ -3186,6 +3268,16 @@ pub fn build_derived_caches_impl(
             result
         })
         .collect();
+    // Incorporate a ready result before constructing the first block cache.
+    // The document has stayed immutable since this job was created.
+    if let Some(ready) = early_block_mesh.as_ref().and_then(EarlyBlockMesh::ready) {
+        early_block_mesh = None;
+        if let Some(mesh) = ready.mesh.and_then(|m| build_mesh(ready.handle, Some(m))) {
+            deferred_meshes.retain(|&h| h != ready.handle);
+            built.push(mesh);
+            crate::perf_record!("[perf] open-block-mesh ready before first wire build");
+        }
+    }
     let mut meshes: HashMap<Handle, MeshLodSet> = HashMap::default();
     let mut block_meshes: HashMap<Handle, MeshLodSet> = HashMap::default();
     for (handle, mut m, top_level) in built {
@@ -3211,6 +3303,7 @@ pub fn build_derived_caches_impl(
         meshes,
         block_meshes,
         deferred_meshes,
+        early_block_mesh,
         object_data,
         xrefs: Vec::new(),
         prepared_geometry: None,
@@ -4674,12 +4767,14 @@ pub struct EntityModels {
     /// skips them, and the job's meshes are installed with
     /// [`Scene::install_deferred_meshes`].
     pub pending_meshes: std::collections::HashSet<Handle>,
+    pub early_block_mesh: Option<EarlyBlockMesh>,
 }
 
 impl EntityModels {
     fn new() -> Self {
         Self {
             pending_meshes: Default::default(),
+            early_block_mesh: None,
             hatches: HashMap::default(),
             meshes: HashMap::default(),
             material_base_dir: None,
@@ -17628,6 +17723,21 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
     }
 
     fn keep_unchanged_placements(&mut self, previous: u64) {
+        self.keep_unchanged_2d_placements(previous);
+        let caches = &mut self.caches;
+        for (epoch, _) in caches
+            .mesh_cache
+            .get_mut()
+            .values_mut()
+            .chain(caches.frozen_mesh_cache.get_mut().values_mut())
+        {
+            if *epoch == previous {
+                *epoch = self.epochs.geometry_epoch;
+            }
+        }
+    }
+
+    fn keep_unchanged_2d_placements(&mut self, previous: u64) {
         let caches = &mut self.caches;
         // Only advance current entries. Keep the viewport, walk, scale and
         // selection keys intact so their usual checks still apply.
@@ -17643,22 +17753,15 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
             .values_mut()
             .chain(caches.frozen_wipeout_cache.get_mut().values_mut())
             .map(|entry| &mut entry.0);
-        let meshes = caches
-            .mesh_cache
-            .get_mut()
-            .values_mut()
-            .chain(caches.frozen_mesh_cache.get_mut().values_mut())
-            .map(|entry| &mut entry.0);
-        // A wire can share an INSERT with a raster. The wire-only check
-        // above rules out changes to the raster and its placement, so keep
-        // the image lists that the viewport's detail crops refer to.
+        // A wire or solid can share an INSERT with a raster. Keep the image
+        // lists that the viewport's detail crops refer to.
         let images = caches
             .image_cache
             .get_mut()
             .values_mut()
             .chain(caches.frozen_image_cache.get_mut().values_mut())
             .map(|entry| &mut entry.0);
-        for epoch in hatches.chain(masks).chain(meshes).chain(images) {
+        for epoch in hatches.chain(masks).chain(images) {
             if *epoch == previous {
                 *epoch = self.epochs.geometry_epoch;
             }
