@@ -2757,6 +2757,28 @@ impl Scene {
         !self.models.pending_meshes.is_empty()
     }
 
+    /// Whether the background job can mesh this object.
+    pub(in crate::scene) fn solid_can_wait(&self, handle: Handle) -> bool {
+        self.session
+            .document
+            .get_entity(handle)
+            .and_then(deferrable_acis)
+            .is_some()
+    }
+
+    /// Mesh the small ones of the pending solids among `handles` here, as an
+    /// open does, and give back the rest for the background job.
+    pub fn mesh_small_pending_solids(&mut self, handles: &[Handle]) -> Vec<Handle> {
+        let pending = handles
+            .iter()
+            .copied()
+            .filter(|handle| self.models.pending_meshes.contains(handle))
+            .collect();
+        let (now, later) = split_open_meshes(&self.session.document, pending, true);
+        self.refresh_meshes_for_handles(&now);
+        later
+    }
+
     /// Mark the solids the open left unmeshed and read them for the background
     /// job, largest first.
     pub fn take_deferred_mesh_jobs(&mut self, handles: &[Handle]) -> Vec<DeferredMeshJob> {

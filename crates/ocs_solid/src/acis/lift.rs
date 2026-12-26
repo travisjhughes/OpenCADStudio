@@ -53,6 +53,9 @@ impl Loss {
 /// The assembler's tolerance, ACIS's resabs.
 const TOLERANCE: f64 = 1e-6;
 
+/// What a body refused at [`TOLERANCE`] is read at.
+const LOOSE_TOLERANCE: f64 = 1e-5;
+
 static TRIMS: Traced = Traced;
 
 /// A body read from a document.
@@ -152,7 +155,7 @@ struct Reader<'d> {
 
 fn lift_one(document: &SatDocument, source: &SatBody<'_>, at: Option<u32>, loss: &mut Loss) -> Option<Lifted> {
     let mut first = Loss::default();
-    if let Some(lifted) = lift_placed(document, source, at, &mut first, false) {
+    if let Some(lifted) = lift_placed(document, source, at, &mut first, false, TOLERANCE) {
         loss.append(first);
         return Some(lifted);
     }
@@ -160,8 +163,15 @@ fn lift_one(document: &SatDocument, source: &SatBody<'_>, at: Option<u32>, loss:
     // near it is read (#4533): read it moved near the origin, then move the record back.
     // ponytail: retries only a refused body; drop once solidcore#3400 is fixed upstream.
     let mut second = Loss::default();
-    if let Some(lifted) = lift_placed(document, source, at, &mut second, true) {
+    if let Some(lifted) = lift_placed(document, source, at, &mut second, true, TOLERANCE) {
         loss.append(second);
+        return Some(lifted);
+    }
+    // A body another program wrote to a coarser tolerance: its spline edges lie a little off its
+    // spline faces, and the assembler finds no curve of theirs on the face at the fine one.
+    let mut third = Loss::default();
+    if let Some(lifted) = lift_placed(document, source, at, &mut third, false, LOOSE_TOLERANCE) {
+        loss.append(third);
         return Some(lifted);
     }
     loss.append(first);
@@ -188,6 +198,7 @@ fn lift_placed(
     at: Option<u32>,
     loss: &mut Loss,
     near_origin: bool,
+    tolerance: f64,
 ) -> Option<Lifted> {
     // The topology is stored in body space; the body's `transform` record places it, applied
     // as the records are read.
@@ -210,7 +221,7 @@ fn lift_placed(
     };
     let mut reader = Reader {
         document,
-        assembly: Assembly::new(TOLERANCE, Some(&TRIMS)),
+        assembly: Assembly::new(tolerance, Some(&TRIMS)),
         vertices: HashMap::new(),
         edges: HashMap::new(),
         curves: HashMap::new(),

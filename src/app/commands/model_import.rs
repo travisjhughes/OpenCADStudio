@@ -227,11 +227,22 @@ impl OpenCADStudio {
             .map(|b| b.name.clone())
             .collect();
         let mut defined: HashMap<String, String> = HashMap::new();
+        let mut members: Vec<document::Handle> = Vec::new();
+        let mut empty: Vec<String> = Vec::new();
         for (name, entities) in imported.blocks {
+            let bare = entities.is_empty();
             let unique = crate::modules::insert::xattach::unique_block_name(&name, &taken);
             let entities = retarget(entities, &defined);
-            match scene.define_block_from_owned_entities(entities, &unique, glam::DVec3::ZERO) {
-                Ok(_) => {
+            if entities.is_empty() {
+                // One that only held empty ones is not named beside them.
+                if bare && !imported.missing.iter().any(|(lost, _)| *lost == name) {
+                    empty.push(name);
+                }
+                continue;
+            }
+            match scene.define_block_with_pending_solids(entities, &unique, glam::DVec3::ZERO) {
+                Ok(handles) => {
+                    members.extend(handles);
                     taken.push(unique.clone());
                     defined.insert(name, unique);
                 }
@@ -241,9 +252,39 @@ impl OpenCADStudio {
         for entity in retarget(imported.entities, &defined) {
             scene.add_entity(entity);
         }
+        // An assembly's solids can take minutes to mesh: as after an open,
+        // the small ones are built now and the drawing is in use meanwhile.
+        let waiting = scene.mesh_small_pending_solids(&members);
         self.tabs[i].dirty = true;
+        #[cfg(not(target_arch = "wasm32"))]
+        self.start_deferred_meshes(i, &waiting);
+        #[cfg(target_arch = "wasm32")]
+        if !waiting.is_empty() {
+            self.tabs[i].scene.finish_pending_meshes();
+        }
         if translated {
             self.command_line.push_output("Import Job Complete");
+        }
+        if !empty.is_empty() {
+            self.command_line.push_info(&format!(
+                "No solid or surface in {} part(s), left out: {}",
+                empty.len(),
+                empty.join(", ")
+            ));
+        }
+        // Said last and as an error: a drawing short of parts must not pass
+        // for the whole model.
+        if !imported.missing.is_empty() {
+            let count: usize = imported.missing.iter().map(|(_, lost)| lost).sum();
+            let parts: Vec<String> = imported
+                .missing
+                .iter()
+                .map(|(name, lost)| format!("{name} ({lost})"))
+                .collect();
+            self.command_line.push_error(&format!(
+                "{count} solid(s) or surface(s) could not be imported and are missing from the drawing: {}",
+                parts.join(", ")
+            ));
         }
         self.refresh_properties();
         Task::none()
@@ -1478,6 +1519,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: vec![("Part".to_string(), vec![line(0.0)])],
             entities: vec![line(1.0), direct_insert("Part")],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(
             tab_id,
@@ -1496,6 +1538,33 @@ mod import_tests {
         assert_eq!(app.tabs[i].scene.session.document.entity_count(), 3);
         assert_eq!(inserts(&app, i), vec!["Part".to_string()]);
         assert!(app.tabs[i].dirty);
+    }
+
+    /// Parts the file holds and the drawing did not get are named as an
+    /// error; a part with nothing to import is only mentioned.
+    #[test]
+    fn an_import_short_of_parts_names_them() {
+        let mut app = app_with_new_drawing();
+        let i = app.active_tab;
+        let tab_id = app.tabs[i].id;
+        let generation = app.tabs[i].document_generation;
+        let imported = model_import::Imported {
+            blocks: vec![
+                ("Sketch".to_string(), Vec::new()),
+                ("Cable".to_string(), Vec::new()),
+                ("Frame".to_string(), vec![line(0.0), direct_insert("Cable"), direct_insert("Sketch")]),
+            ],
+            entities: vec![direct_insert("Frame")],
+            missing: vec![("Cable".to_string(), 2)],
+        };
+        let _ = app.finish_model_import(tab_id, generation, "model.step", ModelFormat::Step, Ok(imported));
+        assert_eq!(
+            app.command_line.last_error.as_deref(),
+            Some("2 solid(s) or surface(s) could not be imported and are missing from the drawing: Cable (2)")
+        );
+        let text = app.command_line.history_plain_text();
+        assert!(text.contains("No solid or surface in 1 part(s), left out: Sketch"), "{text}");
+        assert_eq!(inserts(&app, i), vec!["Frame".to_string()]);
     }
 
     /// A block the drawing already has is not redefined: the imported one
@@ -1519,6 +1588,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: vec![("Part".to_string(), vec![line(0.0)])],
             entities: vec![direct_insert("Part")],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(
             tab_id,
@@ -1593,6 +1663,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: Vec::new(),
             entities: vec![line(0.0)],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(u64::MAX, 0, "model.step", ModelFormat::Step, Ok(imported));
         assert_eq!(
@@ -1647,6 +1718,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: Vec::new(),
             entities: vec![line(0.0)],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(
             tab_id,
@@ -1682,6 +1754,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: Vec::new(),
             entities: vec![line(0.0)],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(
             tab_id,
@@ -1712,6 +1785,7 @@ mod import_tests {
         let imported = model_import::Imported {
             blocks: Vec::new(),
             entities: vec![line(0.0)],
+            missing: Vec::new(),
         };
         let _ = app.finish_model_import(
             tab_id,
