@@ -25,6 +25,7 @@
 
 ## Fixes for scripts, plots and damaged files
 
+- **STEP import:** tubes and other bodies whose edges lie a little off their faces are no longer dropped. Bodies that cannot be imported are named as an error, a large assembly is read on every processor core, and its big solids are built in the background (#6001).
 - **Dynamic input:** a polar point such as `@1.5<-12` keeps its `<` on keyboards that type it with Shift. `MOVE`, `STRETCH` and `CIRCLE` took it as the temporary Center snap and went to another point without a word (#5997).
 - A drawing written by a script, with its objects on map coordinates and its view left at the origin, opens on its objects instead of an empty screen (#5998).
 - **`--serve`:** plugins are served while no request comes in over stdin, and the new operation `plugin_wait` waits until they have drawn, so the first `plot` after opening a drawing or `OOPS` has their graphics (#5940).
@@ -395,7 +396,7 @@ A field in an attribute definition goes along when its block goes to another dra
 
 The MTEXT editor shows a text in its own colour or its layer's while you edit it.
 
-`VIEWTEMPLATE` makes a view template from a layer state and links layout viewports to it, so they keep the same layers and, if wanted, the same scale. `UPDATE` brings them up to date, a viewport changed by hand keeps its change until `RESET`, and `UNLINK` or `DELETE` leaves them as they look. `VIEWTEMPLATE` alone, or **View Templates** on the Layout tab, opens a window to edit the templates: name, scale and rules, with the layers that each rule matches. Nothing changes in the drawing until **Apply** (#5988).
+`VIEWTEMPLATE` makes a view template from a layer state and links layout viewports to it, so they keep the same layers and, if wanted, the same scale. `UPDATE` brings them up to date, a viewport changed by hand keeps its change until `RESET`, and `UNLINK` or `DELETE` leaves them as they look. `VIEWTEMPLATE` alone, or **View Templates** on the Layout tab, opens a window to edit the templates: name, scale and rules, with the layers that each rule matches. Nothing changes in the drawing until **Apply** (#5988). A layer that is added or renamed while you work follows the rules at once, in the same undo step; for new layers that came with an xref, the command line says how many wait for `UPDATE` (#6000).
 
 ## Files
 
