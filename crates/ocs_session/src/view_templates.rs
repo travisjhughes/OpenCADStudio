@@ -115,6 +115,14 @@ impl Settings {
         }
     }
 
+    /// A layer a rule shows and a layer no rule freezes look the same.
+    fn as_shown(self) -> Self {
+        Self {
+            frozen: self.frozen.filter(|frozen| *frozen),
+            ..self
+        }
+    }
+
     fn write(&self, entries: &mut Vec<XRecordEntry>) {
         for property in Property::ALL {
             entries.extend(
@@ -490,7 +498,7 @@ pub fn link(doc: &mut Document, viewport: Handle, id: i64) -> Option<Outcome> {
     let template = templates(doc)
         .into_iter()
         .find(|template| template.id == id)?;
-    Some(apply(doc, &template, &[viewport]))
+    Some(apply(doc, &template, &[viewport], None).0)
 }
 
 /// Drops the link of `viewport`, which stays as it looks.
@@ -545,7 +553,51 @@ pub fn update(doc: &mut Document, id: i64) -> Outcome {
         return Outcome::default();
     };
     let viewports = linked_viewports(doc, id);
-    apply(doc, &template, &viewports)
+    apply(doc, &template, &viewports, None).0
+}
+
+/// Whether the drawing has templates. One lookup, for the callers that ask at
+/// each edit.
+pub fn has_templates(doc: &Document) -> bool {
+    templates_record(doc).is_some()
+}
+
+/// Applies the templates to `layers`, which a command added or renamed. All
+/// other layers stay as they are until the next [`update`]. `changed` has only
+/// the viewports that show something else than before.
+pub fn follow_layers(doc: &mut Document, layers: &FxHashSet<Handle>) -> Outcome {
+    let mut all = Outcome::default();
+    for template in templates(doc) {
+        let viewports = linked_viewports(doc, template.id);
+        if viewports.is_empty() {
+            continue;
+        }
+        let (one, shown) = apply(doc, &template, &viewports, Some(layers));
+        all.changed.extend(shown);
+        all.replaced += one.replaced;
+        all.restyled.extend(one.restyled);
+    }
+    all
+}
+
+/// How many layers a rule speaks of that a viewport of its template has not
+/// seen yet: they came with an xref or from another program.
+pub fn waiting_layers(doc: &Document) -> usize {
+    let mut waiting: FxHashSet<Handle> = FxHashSet::default();
+    for template in templates(doc) {
+        let viewports = linked_viewports(doc, template.id);
+        if viewports.is_empty() {
+            continue;
+        }
+        let mut ruled = rules_by_layer(doc, &template, None);
+        ruled.retain(|(_, rule)| rule.as_shown() != Settings::default());
+        for link in viewports.iter().filter_map(|one| link_of(doc, *one)) {
+            let seen: FxHashSet<Handle> = link.layers.iter().map(|(layer, _)| *layer).collect();
+            let new = ruled.iter().map(|(layer, _)| *layer);
+            waiting.extend(new.filter(|layer| !seen.contains(layer)));
+        }
+    }
+    waiting.len()
 }
 
 /// Where `viewport` shows something else than its template last set.
@@ -638,8 +690,13 @@ impl Shown {
     }
 }
 
-/// Applies `template` to `viewports` and makes them follow it.
-fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> Outcome {
+/// What the rules of `template` give each layer, or each of `only`, in handle
+/// order.
+fn rules_by_layer(
+    doc: &Document,
+    template: &ViewTemplate,
+    only: Option<&FxHashSet<Handle>>,
+) -> Vec<(Handle, Settings)> {
     let linetypes: FxHashSet<Handle> = doc
         .line_types
         .iter()
@@ -649,6 +706,7 @@ fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> O
         .layers
         .iter()
         .filter(|layer| !layer.handle.is_null())
+        .filter(|layer| only.is_none_or(|only| only.contains(&layer.handle)))
         .map(|layer| {
             let mut settings = template.settings_for(&layer.name);
             // A linetype purged since the rule was made.
@@ -659,7 +717,19 @@ fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> O
         })
         .collect();
     rules.sort_unstable_by_key(|(layer, _)| *layer);
+    rules
+}
 
+/// Applies `template` to `viewports` and makes them follow it. With `only`, to
+/// those layers alone: the links keep what they say of the others. Returns also
+/// the viewports that show something else than before.
+fn apply(
+    doc: &mut Document,
+    template: &ViewTemplate,
+    viewports: &[Handle],
+    only: Option<&FxHashSet<Handle>>,
+) -> (Outcome, Vec<Handle>) {
+    let rules = rules_by_layer(doc, template, only);
     let shown = Shown::of(doc, viewports);
     let mut outcome = Outcome::default();
     let mut all_changes = Vec::with_capacity(viewports.len());
@@ -676,11 +746,7 @@ fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> O
         };
         let mut changes: Vec<Change> = Vec::new();
         for (layer, rule) in &rules {
-            // A layer a rule shows and a layer no rule freezes look the same.
-            let set = Settings {
-                frozen: rule.frozen.filter(|frozen| *frozen),
-                ..*rule
-            };
+            let set = rule.as_shown();
             let shows = shown.settings(viewport, *layer);
             let mut target = shows;
             for property in Property::ALL {
@@ -701,6 +767,11 @@ fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> O
             }
             link.layers.push((*layer, set));
         }
+        if let (Some(only), Some(old)) = (only, &old) {
+            let others = old.layers.iter().filter(|(layer, _)| !only.contains(layer));
+            link.layers.extend(others.copied());
+            link.layers.sort_unstable_by_key(|(layer, _)| *layer);
+        }
         // Only a new layer or a new value of the template changes a viewport,
         // and both change the link.
         if old.as_ref() != Some(&link) {
@@ -711,7 +782,12 @@ fn apply(doc: &mut Document, template: &ViewTemplate, viewports: &[Handle]) -> O
     }
     write(doc, &all_changes);
     outcome.restyled = restyled(&all_changes);
-    outcome
+    let shown = all_changes
+        .iter()
+        .filter(|(_, changes)| !changes.is_empty())
+        .map(|(viewport, _)| *viewport)
+        .collect();
+    (outcome, shown)
 }
 
 /// The layers with a changed override, in handle order.

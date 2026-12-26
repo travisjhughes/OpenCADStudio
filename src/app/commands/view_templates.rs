@@ -200,7 +200,18 @@ impl OpenCADStudio {
         self.report_updated(&outcome);
     }
 
-    pub(super) fn report_updated(&mut self, outcome: &Outcome) {
+    /// Says how many layers wait for an update: they came with the file or with
+    /// an xref, which no step of the history covers. The drawing does not change.
+    pub(in crate::app) fn note_waiting_layers(&mut self, i: usize) {
+        let count = templates::waiting_layers(&self.tabs[i].scene.session.document);
+        if count > 0 {
+            self.command_line.push_info(
+                crate::tf!("VIEWTEMPLATE: {count} new layer(s) match the rules of view templates. VIEWTEMPLATE UPDATE applies them.").as_ref(),
+            );
+        }
+    }
+
+    pub(in crate::app) fn report_updated(&mut self, outcome: &Outcome) {
         let count = outcome.changed.len();
         self.command_line
             .push_output(crate::tf!("VIEWTEMPLATE: {count} viewport(s) updated.").as_ref());

@@ -404,6 +404,7 @@ impl OpenCADStudio {
             self.command_line.push_info(
                 crate::tf!("XREF: references to the saved source were reloaded.").as_ref(),
             );
+            self.note_waiting_layers(j);
         }
     }
 
@@ -1102,6 +1103,7 @@ impl OpenCADStudio {
         });
         self.tabs[i].recovery_save_as_required = document_repaired || recovery_copy;
         self.tabs[i].history = crate::app::tab_document::HistoryState::default();
+        self.note_waiting_layers(i);
         self.refresh_properties();
         if let Some(opening) = &self.file_jobs.opening {
             opening

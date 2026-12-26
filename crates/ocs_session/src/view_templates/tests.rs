@@ -596,3 +596,88 @@ fn an_edit_leaves_the_templates_it_did_not_touch() {
         named(&[(1, "One"), (4, "Four")])
     );
 }
+
+fn set_of(layers: &[Handle]) -> FxHashSet<Handle> {
+    layers.iter().copied().collect()
+}
+
+/// The layers of one step, with what each viewport had, and nothing else.
+#[test]
+fn a_step_applies_the_rules_to_its_own_layers() {
+    let (mut doc, id, [first, second]) = drawing(&["E-LITE"], vec![rule("E-*", FREEZE)]);
+    for viewport in [first, second] {
+        link(&mut doc, viewport, id).unwrap();
+    }
+    by_hand(&mut doc, first, "E-LITE", PLAIN);
+    let waits = add_layer(&mut doc, "E-WAITS");
+    let new = add_layer(&mut doc, "E-NEW");
+    let plain = add_layer(&mut doc, "S-BEAM");
+    assert_eq!(waiting_layers(&doc), 2);
+
+    let outcome = follow_layers(&mut doc, &set_of(&[new, plain]));
+    assert_eq!(outcome.changed, [first, second]);
+    for viewport in [first, second] {
+        assert_eq!(shows(&doc, viewport, "E-NEW"), FREEZE);
+        assert_eq!(shows(&doc, viewport, "E-WAITS"), PLAIN);
+        let seen: Vec<Handle> = link_of(&doc, viewport)
+            .unwrap()
+            .layers
+            .into_iter()
+            .map(|(layer, _)| layer)
+            .collect();
+        assert!(!seen.contains(&waits));
+        assert!(seen.contains(&plain) && seen.contains(&layer(&doc, "E-LITE")));
+        assert!(seen.is_sorted());
+    }
+    assert_eq!(exceptions(&doc, first).len(), 1, "the exception stays one");
+    assert_eq!(waiting_layers(&doc), 1);
+
+    let other = add_layer(&mut doc, "S-SLAB");
+    assert_eq!(
+        follow_layers(&mut doc, &set_of(&[other])).changed,
+        [],
+        "no viewport looks different"
+    );
+    update(&mut doc, id);
+    assert_eq!(shows(&doc, second, "E-WAITS"), FREEZE);
+    assert_eq!(waiting_layers(&doc), 0);
+}
+
+/// A layer waits when an update would change it. A Show rule leaves a new layer
+/// as it is, and a template without viewports has nothing to update.
+#[test]
+fn only_layers_that_a_linked_template_changes_wait() {
+    let rules = vec![rule("E-*", colored(None, Some(RED))), rule("P-*", SHOW)];
+    let (mut doc, id, [viewport]) = drawing(&[], rules);
+    assert!(has_templates(&doc));
+    add_layer(&mut doc, "E-EARLY");
+    assert_eq!(waiting_layers(&doc), 0);
+    link(&mut doc, viewport, id).unwrap();
+    add_layer(&mut doc, "P-PIPE");
+    assert_eq!(waiting_layers(&doc), 0);
+    add_layer(&mut doc, "E-LITE");
+    assert_eq!(waiting_layers(&doc), 1);
+    store(&mut doc, &[]);
+    assert!(!has_templates(&doc));
+    assert_eq!(waiting_layers(&doc), 0);
+}
+
+/// A command may add a layer frozen in every viewport. A rule that shows it
+/// wins there, as at a first link, and the outcome counts it.
+#[test]
+fn a_rule_wins_over_what_the_step_set_on_its_new_layer() {
+    let (mut doc, id, [first, second]) = drawing(&[], vec![rule("E-*", SHOW)]);
+    for viewport in [first, second] {
+        link(&mut doc, viewport, id).unwrap();
+    }
+    let new = add_layer(&mut doc, "E-NEW");
+    for viewport in [first, second] {
+        by_hand(&mut doc, viewport, "E-NEW", FREEZE);
+    }
+    let outcome = follow_layers(&mut doc, &set_of(&[new]));
+    assert_eq!(
+        (outcome.replaced, outcome.changed),
+        (2, vec![first, second])
+    );
+    assert_eq!(shows(&doc, first, "E-NEW"), PLAIN);
+}

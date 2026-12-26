@@ -15548,6 +15548,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" gemaakt met __ocs_fmt_1__ regel(s).
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" is geen schaal.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ kijkvenster(s) bijgewerkt.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ nieuwe laag/lagen voldoen aan de regels van weergavesjablonen. VIEWTEMPLATE UPDATE past ze toe.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ kijkvenster(s) gekoppeld aan "__ocs_fmt_1__", __ocs_fmt_2__ instelling(en) vervangen.
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ kijkvenster(s) ontkoppeld.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" verwijderd, __ocs_fmt_1__ kijkvenster(s) ontkoppeld.

@@ -15557,6 +15557,7 @@ view-templates =
     .made = VIEWTEMPLATE: أُنشئ "__ocs_fmt_0__"، عدد القواعد: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" ليس مقياسًا.
     .updated = VIEWTEMPLATE: منافذ العرض المحدّثة: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: طبقات جديدة تطابق قواعد قوالب العرض: __ocs_fmt_0__. يطبّقها VIEWTEMPLATE UPDATE.
     .follow = VIEWTEMPLATE: منافذ العرض التي تتبع "__ocs_fmt_1__": __ocs_fmt_0__، الإعدادات المستبدلة: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: منافذ العرض التي أُلغي ربطها: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: حُذف "__ocs_fmt_0__"، منافذ العرض التي أُلغي ربطها: __ocs_fmt_1__.

@@ -15547,6 +15547,7 @@ view-templates =
     .made = VIEWTEMPLATE: đã tạo "__ocs_fmt_0__" với __ocs_fmt_1__ quy tắc.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" không phải là tỷ lệ.
     .updated = VIEWTEMPLATE: đã cập nhật __ocs_fmt_0__ khung nhìn.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ lớp mới khớp với quy tắc của mẫu khung nhìn. VIEWTEMPLATE UPDATE áp dụng các quy tắc đó.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ khung nhìn theo "__ocs_fmt_1__", đã thay __ocs_fmt_2__ thiết lập.
     .unlinked = VIEWTEMPLATE: đã hủy liên kết __ocs_fmt_0__ khung nhìn.
     .deleted = VIEWTEMPLATE: đã xóa "__ocs_fmt_0__", đã hủy liên kết __ocs_fmt_1__ khung nhìn.

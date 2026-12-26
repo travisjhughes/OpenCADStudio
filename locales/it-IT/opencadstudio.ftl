@@ -15549,6 +15549,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" creato con __ocs_fmt_1__ regola/e.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" non è una scala.
     .updated = VIEWTEMPLATE: finestre aggiornate: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: nuovi livelli che corrispondono alle regole dei modelli di vista: __ocs_fmt_0__. VIEWTEMPLATE UPDATE le applica.
     .follow = VIEWTEMPLATE: finestre che seguono "__ocs_fmt_1__": __ocs_fmt_0__, impostazioni sostituite: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: finestre scollegate: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" eliminato, finestre scollegate: __ocs_fmt_1__.

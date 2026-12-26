@@ -15549,6 +15549,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" __ocs_fmt_1__ ta qoida bilan yaratildi.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" masştab emas.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ ta köriniş oynasi yangilandi.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ ta yangi qatlam köriniş şablonlari qoidalariga mos keladi. VIEWTEMPLATE UPDATE ularni qöllaydi.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ ta köriniş oynasi "__ocs_fmt_1__" şabloniga boğlandi, __ocs_fmt_2__ ta sozlama almaştirildi.
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ ta köriniş oynasi uzildi.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" öçirildi, __ocs_fmt_1__ ta köriniş oynasi uzildi.

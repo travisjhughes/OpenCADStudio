@@ -15550,6 +15550,7 @@ view-templates =
     .made = VIEWTEMPLATE : «__ocs_fmt_0__» créé avec __ocs_fmt_1__ règle(s).
     .not-a-scale = VIEWTEMPLATE : «__ocs_fmt_0__» n'est pas une échelle.
     .updated = VIEWTEMPLATE : __ocs_fmt_0__ fenêtre(s) mise(s) à jour.
+    .waiting = VIEWTEMPLATE : __ocs_fmt_0__ nouveau(x) calque(s) correspond(ent) aux règles des modèles de vue. VIEWTEMPLATE UPDATE les applique.
     .follow = VIEWTEMPLATE : __ocs_fmt_0__ fenêtre(s) liée(s) à «__ocs_fmt_1__», __ocs_fmt_2__ réglage(s) remplacé(s).
     .unlinked = VIEWTEMPLATE : __ocs_fmt_0__ fenêtre(s) déliée(s).
     .deleted = VIEWTEMPLATE : «__ocs_fmt_0__» supprimé, __ocs_fmt_1__ fenêtre(s) déliée(s).

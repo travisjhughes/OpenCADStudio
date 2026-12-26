@@ -15462,6 +15462,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" __ocs_fmt_1__ kuralla oluşturuldu.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" bir ölçek değil.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ görünüm alanı güncellendi.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ yeni katman görünüm şablonlarının kurallarıyla eşleşiyor. VIEWTEMPLATE UPDATE kuralları uygular.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ görünüm alanı "__ocs_fmt_1__" şablonunu izliyor, __ocs_fmt_2__ ayar değiştirildi.
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ görünüm alanının bağlantısı kaldırıldı.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" silindi, __ocs_fmt_1__ görünüm alanının bağlantısı kaldırıldı.

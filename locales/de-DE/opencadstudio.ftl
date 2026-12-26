@@ -15548,6 +15548,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" mit __ocs_fmt_1__ Regel(n) erstellt.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" ist kein Maßstab.
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ Ansichtsfenster aktualisiert.
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ neue Ebene(n) passen zu den Regeln von Ansichtsvorlagen. VIEWTEMPLATE UPDATE wendet sie an.
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ Ansichtsfenster mit "__ocs_fmt_1__" verknüpft, __ocs_fmt_2__ Einstellung(en) ersetzt.
     .unlinked = VIEWTEMPLATE: Verknüpfung von __ocs_fmt_0__ Ansichtsfenster(n) aufgehoben.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" gelöscht, Verknüpfung von __ocs_fmt_1__ Ansichtsfenster(n) aufgehoben.

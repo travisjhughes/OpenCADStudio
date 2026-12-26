@@ -15539,6 +15539,7 @@ view-templates =
     .made = VIEWTEMPLATE: 규칙 __ocs_fmt_1__개로 "__ocs_fmt_0__"을(를) 만들었습니다.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__"은(는) 축척이 아닙니다.
     .updated = VIEWTEMPLATE: 뷰포트 __ocs_fmt_0__개를 업데이트했습니다.
+    .waiting = VIEWTEMPLATE: 새 레이어 __ocs_fmt_0__개가 뷰 템플릿의 규칙과 일치합니다. VIEWTEMPLATE UPDATE로 적용합니다.
     .follow = VIEWTEMPLATE: 뷰포트 __ocs_fmt_0__개가 "__ocs_fmt_1__"을(를) 따릅니다. 설정 __ocs_fmt_2__개를 바꿨습니다.
     .unlinked = VIEWTEMPLATE: 뷰포트 __ocs_fmt_0__개의 연결을 해제했습니다.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__"을(를) 삭제하고 뷰포트 __ocs_fmt_1__개의 연결을 해제했습니다.

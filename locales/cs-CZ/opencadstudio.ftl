@@ -15557,6 +15557,7 @@ view-templates =
     .made = VIEWTEMPLATE: šablona „__ocs_fmt_0__“ vytvořena, pravidla: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: „__ocs_fmt_0__“ není měřítko.
     .updated = VIEWTEMPLATE: aktualizované výřezy: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: nové hladiny, které odpovídají pravidlům šablon pohledu: __ocs_fmt_0__. Pravidla použije VIEWTEMPLATE UPDATE.
     .follow = VIEWTEMPLATE: výřezy, které se řídí šablonou „__ocs_fmt_1__“: __ocs_fmt_0__, nahrazená nastavení: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: odpojené výřezy: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: šablona „__ocs_fmt_0__“ odstraněna, odpojené výřezy: __ocs_fmt_1__.

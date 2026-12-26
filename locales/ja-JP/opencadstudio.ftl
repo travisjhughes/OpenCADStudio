@@ -15525,6 +15525,7 @@ view-templates =
     .made = VIEWTEMPLATE: "__ocs_fmt_0__" を __ocs_fmt_1__ 個のルールで作成しました。
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" は尺度ではありません。
     .updated = VIEWTEMPLATE: __ocs_fmt_0__ 個のビューポートを更新しました。
+    .waiting = VIEWTEMPLATE: __ocs_fmt_0__ 個の新しいレイヤーがビューテンプレートのルールに一致します。VIEWTEMPLATE UPDATE で適用します。
     .follow = VIEWTEMPLATE: __ocs_fmt_0__ 個のビューポートが "__ocs_fmt_1__" に従います。__ocs_fmt_2__ 個の設定を置き換えました。
     .unlinked = VIEWTEMPLATE: __ocs_fmt_0__ 個のビューポートのリンクを解除しました。
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" を削除し、__ocs_fmt_1__ 個のビューポートのリンクを解除しました。

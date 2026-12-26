@@ -15552,6 +15552,7 @@ view-templates =
     .made = VIEWTEMPLATE: utworzono „__ocs_fmt_0__”, reguły: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: „__ocs_fmt_0__” nie jest skalą.
     .updated = VIEWTEMPLATE: zaktualizowane rzutnie: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: nowe warstwy pasujące do reguł szablonów widoku: __ocs_fmt_0__. VIEWTEMPLATE UPDATE stosuje reguły.
     .follow = VIEWTEMPLATE: rzutnie zgodne z „__ocs_fmt_1__”: __ocs_fmt_0__, zastąpione ustawienia: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: odłączone rzutnie: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: usunięto „__ocs_fmt_0__”, odłączone rzutnie: __ocs_fmt_1__.

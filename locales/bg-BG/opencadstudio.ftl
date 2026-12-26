@@ -15550,6 +15550,7 @@ view-templates =
     .made = VIEWTEMPLATE: създаден е "__ocs_fmt_0__", правила: __ocs_fmt_1__.
     .not-a-scale = VIEWTEMPLATE: "__ocs_fmt_0__" не е мащаб.
     .updated = VIEWTEMPLATE: обновени изгледи: __ocs_fmt_0__.
+    .waiting = VIEWTEMPLATE: нови слоеве, които отговарят на правилата на шаблоните за изглед: __ocs_fmt_0__. VIEWTEMPLATE UPDATE ги прилага.
     .follow = VIEWTEMPLATE: изгледи, които следват "__ocs_fmt_1__": __ocs_fmt_0__, заменени настройки: __ocs_fmt_2__.
     .unlinked = VIEWTEMPLATE: изгледи с премахната връзка: __ocs_fmt_0__.
     .deleted = VIEWTEMPLATE: "__ocs_fmt_0__" е изтрит, изгледи с премахната връзка: __ocs_fmt_1__.
