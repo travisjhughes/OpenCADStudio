@@ -19,6 +19,7 @@ pub use crate::command::requests::{PlanSheetsRequest as Request, PlanSheetsSetti
 use crate::command::result::HostRequest;
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
 use crate::scene::model::wire_model::WireModel;
+use crate::scene::plan_sheets::KeyPlan;
 use crate::{t, tf};
 use ocs_model::catalog::paper_catalog::{self, Orientation, PaperUnits};
 
@@ -174,6 +175,103 @@ impl Settings {
             })
             .collect()
     }
+}
+
+/// The long side of a sheet on the key plan, the most of the view the key plan
+/// takes each way, and the room around it, in millimetres.
+const KEY_CELL: f64 = 12.0;
+const KEY_SHARE: f64 = 0.25;
+const KEY_GAP: f64 = 3.0;
+/// A sheet smaller than this on the key plan cannot be told from the next one.
+const KEY_LEAST: f64 = 1.0;
+/// The room around a name in its cell, and the heights it can have.
+const KEY_TEXT_GAP: f64 = 1.0;
+const KEY_TEXT: [f64; 5] = [2.5, 2.0, 1.8, 1.5, 1.25];
+
+impl Settings {
+    /// The key plan of `grid`, whose layouts are `names`: in the upper right
+    /// corner of the view, inside the match lines. None for one sheet, and for
+    /// so many in a row that they cannot be told apart.
+    pub fn key_plan(&self, grid: &Grid, names: &[String]) -> Option<KeyPlan> {
+        if grid.centres.len() < 2 {
+            return None;
+        }
+        let step = grid.view - DVec2::splat(self.overlap);
+        let count = DVec2::new(grid.columns as f64, grid.rows as f64);
+        // The cells meet at the match lines, and the outer ones go on to the
+        // edge of their view.
+        let whole = step * count + DVec2::splat(self.overlap);
+        let size =
+            (KEY_CELL / step.max_element()).min((grid.view * KEY_SHARE / whole).min_element());
+        if (step * size).min_element() < KEY_LEAST {
+            return None;
+        }
+        let edge = |at: usize, count: usize, step: f64| {
+            let outer = if at == 0 {
+                0.0
+            } else if at == count {
+                self.overlap
+            } else {
+                self.overlap / 2.0
+            };
+            at as f64 * step + outer
+        };
+        let cells: Vec<[DVec2; 2]> = (0..grid.centres.len())
+            .map(|index| {
+                let column = index % grid.columns;
+                let up = grid.rows - 1 - index / grid.columns;
+                let corner = |right: usize, above: usize| {
+                    let at = DVec2::new(
+                        edge(column + right, grid.columns, step.x),
+                        edge(up + above, grid.rows, step.y),
+                    );
+                    (at - whole) * size
+                };
+                [corner(0, 0), corner(1, 1)]
+            })
+            .collect();
+        let text_height = KEY_TEXT.into_iter().find(|height| {
+            cells.iter().zip(names).all(|([min, max], name)| {
+                name_fits(
+                    name,
+                    *max - *min - DVec2::splat(2.0 * KEY_TEXT_GAP),
+                    *height,
+                )
+            })
+        });
+        Some(KeyPlan {
+            corner: (self.paper + grid.view) / 2.0 - DVec2::splat(self.overlap / 2.0 + KEY_GAP),
+            cells,
+            text_height,
+            text_gap: KEY_TEXT_GAP,
+        })
+    }
+}
+
+/// Whether `name` fits in `room`, broken between its words. A letter is taken
+/// as wide as it is high, which is more than most fonts need.
+fn name_fits(name: &str, room: DVec2, height: f64) -> bool {
+    let width = |word: &str| -> f64 {
+        word.chars()
+            .map(|c| if c >= '\u{2E80}' { 1.5 } else { 1.0 })
+            .sum::<f64>()
+            * height
+    };
+    let (mut lines, mut used) = (1.0, 0.0);
+    for word in name.split_whitespace() {
+        let word = width(word);
+        if word > room.x {
+            return false;
+        }
+        if used > 0.0 && used + height + word > room.x {
+            lines += 1.0;
+            used = word;
+        } else {
+            used += word + if used > 0.0 { height } else { 0.0 };
+        }
+    }
+    // Lines are 5/3 of the height apart.
+    height * (1.0 + (lines - 1.0) * 5.0 / 3.0) <= room.y
 }
 
 /// The name of the layout of sheet `number` of `set`, numbered so the names

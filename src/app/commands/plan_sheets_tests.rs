@@ -572,7 +572,11 @@ fn only_the_match_lines_on_the_sheets_of_the_set_are_drawn_again() {
         .map(|(_, block)| block)
         .collect();
     let drawn = drawn_for(doc(&app), "Plan", &blocks);
-    assert_eq!(drawn.len(), 16, "two lines and two labels on four sheets");
+    assert_eq!(
+        drawn.len(),
+        20,
+        "two lines, two labels and a key plan on four sheets"
+    );
     assert!(!drawn.contains(&copy));
     assert!(drawn_for(doc(&app), "Other", &blocks).is_empty());
 }
