@@ -1,5 +1,5 @@
 ---
-summary: Splits a plan too large for one sheet over several layouts, at any paper size and any scale, with one locked viewport on each, match lines and "continued on" labels.
+summary: Splits a plan too large for one sheet over several layouts, at any paper size and any scale, with one locked viewport on each, match lines, "continued on" labels and a key plan.
 related: MVIEW, LAYOUT, PAGESETUP, VPSCALE, PUBLISH, SECTIONSHEETS
 ---
 
@@ -20,6 +20,16 @@ Where a neighbouring sheet goes on, a sheet has a match line and a label, such a
 - The lines are on layer `PLAN-SHEET-LINES` and the labels on `PLAN-SHEET-TEXT`. Turn a layer off to hide them, or change its colour, linetype and lineweight. The command does not change a layer that is in the drawing.
 - The label is outside the line. When the margin and half the overlap together are less than 6 mm, it is inside.
 
+## Key plan
+In the upper right corner of its viewport, each sheet has a small plan of all sheets of the set. A thick frame marks the sheet you are on.
+
+- The key plan is one block on each sheet. You can move, scale or turn it.
+- The names of the layouts are fields. After you rename a layout, `REGEN` shows the new name. When the names are too long for their cells, the key plan has no names.
+- It takes at most a quarter of the width and of the height of the viewport. Sheets that would be smaller than 1 mm on it, such as those of a very long row, get no key plan.
+- It is on layer `PLAN-SHEET-KEY`. Turn the layer off to hide it.
+
+A set of one sheet has no match lines and no key plan.
+
 ## Options
 | Option | What it does |
 |---|---|
@@ -30,6 +40,7 @@ Where a neighbouring sheet goes on, a sheet has a match line and a label, such a
 - The sheets do not change until you use **Change**.
 - **Change** moves the viewports it made and changes their size and scale. Their frozen layers and layer overrides stay, and so do your title blocks and notes.
 - **Change** draws the match lines and labels of the set again. A change you made to one of them is lost, and one you erased comes back.
+- **Change** updates the key plans. One you moved, scaled or turned keeps that, unless its place is no longer on the paper. One you erased comes back.
 - You can rename the layouts. The set still knows them.
 - A layout the set no longer needs is removed when nothing else is on it. A layout with other objects stays without its viewport, and the command line names it.
 

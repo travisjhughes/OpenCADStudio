@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use document::entities::Insert;
 use document::objects::ObjectType;
 use document::xdata::XDataValue;
 use document::{Document, EntityType, Handle};
@@ -19,7 +20,7 @@ use crate::modules::layout::plan_sheets::{
 use crate::scene::plan_sheets::{SheetMatchLine, SheetView};
 
 /// The XDATA application that marks the viewports of a set, and the match
-/// lines and labels drawn for it.
+/// lines, labels and key plans drawn for it.
 const APP: &str = "OCS_PLANSHEETS";
 
 /// A viewport of a set, as its XDATA says.
@@ -106,6 +107,34 @@ fn drawn_for(doc: &Document, set: &str, blocks: &HashSet<Handle>) -> Vec<Handle>
         })
         .map(|entity| entity.common().handle)
         .collect()
+}
+
+/// The mark of a key plan of `set`: where the command put it.
+fn key_marks(set: &str, insert: &Insert) -> Vec<XDataValue> {
+    vec![
+        XDataValue::String(set.to_string()),
+        XDataValue::Real(insert.insert_point.x),
+        XDataValue::Real(insert.insert_point.y),
+        XDataValue::Real(insert.x_scale()),
+    ]
+}
+
+/// Whether the user moved, scaled or turned the key plan `insert`.
+fn key_moved(insert: &Insert) -> bool {
+    let records = insert.common.extended_data.records();
+    let Some(record) = records.iter().find(|r| r.application_name == APP) else {
+        return true;
+    };
+    let now = [
+        insert.insert_point.x,
+        insert.insert_point.y,
+        insert.x_scale(),
+    ];
+    let put = record.values.iter().filter_map(|value| match value {
+        XDataValue::Real(real) => Some(*real),
+        _ => None,
+    });
+    insert.rotation.abs() > 1e-9 || !put.zip(now).all(|(put, now)| (put - now).abs() < 1e-6)
 }
 
 /// The layouts by block record.
@@ -198,7 +227,7 @@ impl OpenCADStudio {
             BTreeMap::new()
         };
         let blocks: HashSet<Handle> = before.values().map(|(_, block)| *block).collect();
-        let old = drawn_for(doc, &request.set, &blocks);
+        let mut old = drawn_for(doc, &request.set, &blocks);
         let gone = before.split_off(&(last + 1));
         // Every sheet's layout: the one it has, or the name of a new one.
         let mut names = Vec::with_capacity(last);
@@ -223,8 +252,29 @@ impl OpenCADStudio {
             }
             names.push(name);
         }
+        let key = settings.key_plan(&grid, &names);
+        // The key plan of each sheet by its block, with whether the user moved
+        // it. The first one is ours: a copy on the same sheet goes.
+        let mut keys: BTreeMap<Handle, (Handle, bool)> = BTreeMap::new();
+        let mut old_keys = Vec::new();
+        old.sort_unstable();
+        old.retain(|handle| {
+            let Some(EntityType::Insert(insert)) = doc.get_entity(*handle) else {
+                return true;
+            };
+            old_keys.push(*handle);
+            let block = insert.common.owner_handle;
+            let stays = key.is_some()
+                && !keys.contains_key(&block)
+                && before.values().any(|(_, sheet)| *sheet == block);
+            if stays {
+                keys.insert(block, (*handle, key_moved(insert)));
+            }
+            !stays
+        });
         self.push_undo_snapshot(i, NAME);
         let scene = &mut self.tabs[i].scene;
+        let old_blocks = scene.key_plan_blocks(&old_keys);
         // Also on a locked layer: the old ones are wrong now.
         for handle in &old {
             scene.session.document.remove_text_field(*handle);
@@ -279,6 +329,33 @@ impl OpenCADStudio {
                 }
             }
         }
+        if let Some(key) = &key {
+            let blocks = scene.define_key_plan(key, &names);
+            for (index, (name, block)) in names.iter().zip(&blocks).enumerate() {
+                let present = before
+                    .get(&(index + 1))
+                    .and_then(|(_, sheet)| keys.get(sheet));
+                let Some((handle, placed)) = scene.place_key_plan(
+                    name,
+                    block,
+                    key.corner,
+                    present.map(|(handle, _)| *handle),
+                    present.is_some_and(|(_, moved)| *moved),
+                ) else {
+                    continue;
+                };
+                let document = &mut scene.session.document;
+                let Some(EntityType::Insert(insert)) = document.get_entity(handle) else {
+                    continue;
+                };
+                // One the user moved keeps its mark, so it stays moved.
+                if placed {
+                    let marks = key_marks(&request.set, insert);
+                    crate::entities::dispatch::set_entity_xdata(document, handle, APP, Some(marks));
+                }
+            }
+        }
+        scene.drop_key_plan_blocks(&old_blocks);
         // The sheets it no longer takes: a layout with nothing else on it
         // goes, one with objects of the user's stays without our viewport.
         let ours: Vec<Handle> = gone.values().map(|(viewport, _)| *viewport).collect();
