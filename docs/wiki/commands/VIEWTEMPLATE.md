@@ -36,11 +36,16 @@ Put a name with spaces in quotes.
 | `VIEWTEMPLATE SCALE name 1:50` | Sets the scale of the template, and of the viewports that follow it. `NONE` leaves their scale free. |
 | `VIEWTEMPLATE LINK name` | Makes the viewports follow the template, and says how many of their settings it replaced. |
 | `VIEWTEMPLATE UNLINK` | Ends the link. The viewports stay as they look. |
-| `VIEWTEMPLATE UPDATE name` | Applies the template again, also to layers added since. Without a name it updates every template. |
+| `VIEWTEMPLATE UPDATE name` | Applies the template again, also to the [new layers](#new-layers) that wait for it. Without a name it updates every template. |
 | `VIEWTEMPLATE RESET` | Takes the viewports back to their template, and so ends their exceptions. |
 | `VIEWTEMPLATE DELETE name` | Removes the template. Its viewports stay as they look. |
 
 **LINK**, **UNLINK** and **RESET** work on the viewport you are in, or else on the selected viewports.
+
+## New layers
+A layer that you add follows the rules at once, in every viewport of the template. So does a layer that you rename, and the layers of a drawing that you attach or import. It is one step with the command that made the layer, and one undo takes both back. A layer that you make in the block editor follows when you save the block.
+
+Opening a drawing never changes its viewports. An xref can have new layers by then, and the command line says how many of them match your rules. `VIEWTEMPLATE UPDATE` applies the rules to them. The same line comes when you save a drawing and another open drawing reads it again as an xref.
 
 ## Exceptions
 A viewport may differ from its template. Change a layer in it, with [`VPLAYER`](VPLAYER-Command), the Layer Manager or any other command, and that setting is an *exception*: an update leaves it alone, and the viewport follows the template in all else. **RESET** ends the exceptions.
@@ -51,6 +56,7 @@ At the first **LINK**, the template replaces what its rules set. Layer settings 
 
 ## Notes
 - The layers are frozen and coloured in the viewports only, as `VPLAYER` does it. The layers themselves do not change, and other programs show the viewports as they are.
+- A pattern without `|` also matches the layers of xrefs: `E-*` matches `plan|E-LITE`. When you bind the xref, its layers stay as they look. They then have names such as `plan$0$E-LITE`, so change the pattern to `*$E-*` before the next update, or the update shows them again.
 - A layer that is off or frozen in the whole drawing stays hidden in every viewport.
 - A copied viewport or layout follows the template too, with the same exceptions. A viewport pasted into another drawing loses the link.
 - The annotation scale of a viewport follows the scale of the template.
