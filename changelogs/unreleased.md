@@ -381,7 +381,7 @@ A hairline is one pixel wide in a picture taken of the drawing on a scaled displ
 
 ## Sheets
 
-`PLANSHEETS` splits a plan too large for one sheet over several layouts: give the paper, the scale, the margin and the overlap, and each layout gets a locked viewport at the exact scale. *Change* makes a set again with other settings. Where a neighbouring sheet goes on there is a match line with a label that names it, and the label follows a new name of that layout.
+`PLANSHEETS` splits a plan too large for one sheet over several layouts: give the paper, the scale, the margin and the overlap, and each layout gets a locked viewport at the exact scale. *Change* makes a set again with other settings. Where a neighbouring sheet goes on there is a match line with a label that names it, and the label follows a new name of that layout. A key plan in the corner of each sheet shows all sheets of the set with a frame around the current one (#5999).
 
 A viewport of a layout inserted from a file keeps the outline that clips it.
 
