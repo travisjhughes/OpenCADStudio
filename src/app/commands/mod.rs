@@ -227,6 +227,8 @@ mod user_commands;
 pub(in crate::app) use user_commands::UserRun;
 mod view;
 mod view_presets;
+mod view_template_rows;
+pub(in crate::app) use view_template_rows::VIEW_TEMPLATE_FIELD;
 mod view_templates;
 mod view_templates_window;
 pub(crate) use view_templates_window::ViewTemplatesDialog;
