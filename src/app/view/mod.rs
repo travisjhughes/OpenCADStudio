@@ -375,6 +375,7 @@ use std::sync::Arc;
 
 mod controls;
 mod cursor_prompt;
+mod custom_home;
 mod modal;
 mod toolbars;
 pub(in crate::app) mod overlay;
@@ -1396,6 +1397,7 @@ impl OpenCADStudio {
                     discussions: self.prefs.start_discussions,
                 },
             );
+            let page = custom_home::home_page(page, self.lifecycle.update_notice_version.as_deref());
             if crate::scene::pipeline::viewport_pipeline_initialized() {
                 stack![
                     page,

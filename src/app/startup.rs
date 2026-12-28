@@ -415,8 +415,7 @@ mod tests {
         let _ = app.update(Message::Modal(ModalMsg::ContentResized(iced::Size::new(540.0, 280.0))));
         assert_eq!(app.prefs.donation_prompt_version, env!("OCS_APP_VERSION"));
         let _ = app.update(Message::CloseModal);
-        assert_eq!(app.active_modal, Some(ModalKind::UpdateNotice));
-        let _ = app.update(Message::Update(UpdateMsg::NoticeClose));
+        // Custom build: a newer release is on the home page, not in a popup.
         assert!(app.active_modal.is_none());
         assert!(app.pending.pending_startup_modals.is_empty());
     }

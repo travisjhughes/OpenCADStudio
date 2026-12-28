@@ -737,8 +737,7 @@ impl OpenCADStudio {
                 {
                     return self.update_app_update(UpdateMsg::NoticeInstall);
                 }
-                self.pending.pending_startup_modals
-                    .push_back(super::super::ModalKind::UpdateNotice);
+                // Custom build: the home page shows the release, no popup.
                 Task::none()
             }
             UpdateMsg::CheckManual(latest) => {
