@@ -63,11 +63,20 @@ enum SelfUpdate {
     Bundle(std::path::PathBuf),
 }
 
+/// This is the custom build (branch `custom` of the fork): an official
+/// release put in place would replace it, so it installs none. It is updated
+/// with `ocs-build`.
+#[cfg(not(target_arch = "wasm32"))]
+const CUSTOM_BUILD: bool = true;
+
 /// The release file name's ending this install updates from, and how.
 /// Packages the system or a store manages (snap, Flatpak, distribution
 /// packages, Homebrew) are left to them.
 #[cfg(not(target_arch = "wasm32"))]
 fn self_update_target() -> Option<(SelfUpdate, &'static str)> {
+    if CUSTOM_BUILD {
+        return None;
+    }
     let arm = cfg!(target_arch = "aarch64");
     if cfg!(target_os = "macos") {
         // The application dragged out of the disk image: the bundle the
